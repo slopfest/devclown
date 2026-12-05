@@ -1,0 +1,96 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# devclown-firstboot: one-time provisioning of a devclown box, run by cloud-init.
+#
+# Storage goes first so that the package work below already lands on the
+# right filesystems. If anything fails the script stops there, the success
+# marker is not written and cloud-init does not reboot, leaving the box up
+# for a look at /var/log/cloud-init-output.log.
+
+set -euxo pipefail
+
+# shellcheck source=/dev/null
+. /etc/devclown/devclown.conf
+
+home=$(getent passwd "$DEV_USER" | cut -d: -f6)
+group=$(id -gn "$DEV_USER")
+seed=/run/devclown/seed
+opts=compress=zstd:1,noatime,nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=30s
+
+# fstab_add <label> <mount point> <options>
+fstab_add() {
+    if awk -v m="$2" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' /etc/fstab; then
+        return 0
+    fi
+    printf 'LABEL=%s %s btrfs %s 0 0\n' "$1" "$2" "$3" >>/etc/fstab
+}
+
+# --- storage ----------------------------------------------------------------
+
+systemctl daemon-reload
+systemctl enable devclown-storage.service
+/usr/local/sbin/devclown-storage
+
+data=$(blkid -L "$DATA_LABEL")
+mkdir -p "$seed"
+mount -o compress=zstd:1 "$data" "$seed"
+if [ -z "$(ls -A "$seed")" ]; then
+    # Fresh volume: start from the home cloud-init just set up, which holds
+    # authorized_keys.
+    cp -a "$home/." "$seed/"
+elif [ -f "$home/.ssh/authorized_keys" ]; then
+    # Re-attached volume: keep what is on it, but make sure the keys this box
+    # was created with can log in.
+    install -d -m 0700 -o "$DEV_USER" -g "$group" "$seed/.ssh"
+    touch "$seed/.ssh/authorized_keys"
+    while IFS= read -r key; do
+        [ -n "$key" ] || continue
+        grep -qxF -- "$key" "$seed/.ssh/authorized_keys" || echo "$key" >>"$seed/.ssh/authorized_keys"
+    done <"$home/.ssh/authorized_keys"
+    chown "$DEV_USER:$group" "$seed/.ssh/authorized_keys"
+    chmod 0600 "$seed/.ssh/authorized_keys"
+fi
+chown --reference="$home" "$seed"
+chmod --reference="$home" "$seed"
+umount "$seed"
+
+fstab_add "$DATA_LABEL" "$home" "$opts"
+if [ "$SCRATCH_DISKS" -gt 0 ]; then
+    fstab_add "$SCRATCH_LABEL" /var/cache "subvol=var-cache,$opts"
+    fstab_add "$SCRATCH_LABEL" /var/lib/mock "subvol=mock,$opts"
+    fstab_add "$SCRATCH_LABEL" "$home/.cache" "subvol=home-cache,$opts"
+fi
+systemctl daemon-reload
+
+mount "$home"
+restorecon "$home"
+restorecon -R "$home/.ssh"
+if [ "$SCRATCH_DISKS" -gt 0 ]; then
+    install -d -m 0700 -o "$DEV_USER" -g "$group" "$home/.cache"
+    mkdir -p /var/lib/mock
+    mount /var/cache
+    mount /var/lib/mock
+    mount "$home/.cache"
+    restorecon /var/cache /var/lib/mock "$home/.cache"
+fi
+
+# --- packages ---------------------------------------------------------------
+
+# The floating IP is the only route out and may be attached a moment after
+# the box first boots.
+for _ in $(seq 60); do
+    if curl -sS -o /dev/null --max-time 10 https://mirrors.fedoraproject.org/; then
+        break
+    fi
+    sleep 5
+done
+
+dnf -y upgrade --refresh
+dnf -y install fedora-packager centos-packager screen
+dnf -y swap nano-default-editor vim-default-editor
+usermod -aG mock "$DEV_USER"
+# Last, from Anthropic's repository (/etc/yum.repos.d/claude-code.repo): if
+# that is unreachable, everything from Fedora is already in place.
+dnf -y install claude-code
+
+touch /etc/devclown/provisioned

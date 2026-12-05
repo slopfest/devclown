@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+
+[Unit]
+Description=Prepare devclown data and instance storage
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=systemd-remount-fs.service systemd-udev-trigger.service
+Before=local-fs-pre.target shutdown.target
+Wants=local-fs-pre.target
+ConditionPathExists=/etc/devclown/devclown.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/devclown-storage
+TimeoutStartSec=120
+
+[Install]
+WantedBy=local-fs.target

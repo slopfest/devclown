@@ -1,0 +1,173 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# devclown-storage: prepare the persistent data volume and the ephemeral
+# instance storage of a devclown box.
+#
+# Idempotent. cloud-init runs it once on first boot, and devclown-storage.service
+# runs it early on every boot after that: IBM Cloud hands back blank instance
+# storage after a stop/start, and it has to be formatted again before the fstab
+# mounts are attempted.
+#
+# Only disks that carry no signature at all are ever written to. This runs
+# before local filesystems are mounted, so it keeps to /etc and /run.
+
+set -uo pipefail
+
+CONF=/etc/devclown/devclown.conf
+STATE=/etc/devclown/scratch-sizes
+MNT=/run/devclown/mnt
+MOUNT_OPTS=compress=zstd:1
+
+# shellcheck source=/dev/null
+. "$CONF"
+
+log() { echo "devclown-storage: $*" >&2; }
+
+settle() { udevadm settle --timeout=30 || true; }
+
+home_dir() {
+    local home
+    home=$(getent passwd "$DEV_USER" | cut -d: -f6)
+    echo "${home:-/home/$DEV_USER}"
+}
+
+# The disk the root filesystem lives on (e.g. "vda").
+root_disk() {
+    local src
+    src=$(findmnt -no SOURCE /) || return 1
+    src=${src%%\[*} # btrfs reports "/dev/vda4[/root]"
+    lsblk -no PKNAME "$src" | head -n1
+}
+
+# True if the disk has no partitions and no filesystem, RAID or partition-table
+# signature. blkid exits 2 for "nothing found"; anything else means "leave it".
+is_blank() {
+    local dev=$1 rc=0
+    [ "$(lsblk -n -o NAME "$dev" | wc -l)" -eq 1 ] || return 1
+    blkid -p "$dev" >/dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 2 ]
+}
+
+# Prints "NAME BYTES" for every blank, writable disk other than the root disk.
+blank_disks() {
+    local root name type size ro
+    root=$(root_disk) || return 1
+    [ -n "$root" ] || return 1
+    while read -r name type size ro; do
+        [ "$type" = disk ] || continue
+        [ "$ro" = 0 ] || continue
+        [ "$name" != "$root" ] || continue
+        case "$name" in
+        zram* | loop* | ram* | nbd*) continue ;; # not disks anyone attached
+        esac
+        if is_blank "/dev/$name"; then
+            echo "$name $size"
+        fi
+    done < <(lsblk -dnb -o NAME,TYPE,SIZE,RO)
+}
+
+# One GPT partition spanning the disk; prints the partition's device path.
+make_partition() {
+    local dev=$1 part
+    printf 'label: gpt\ntype=linux\n' | sfdisk --quiet "$dev" >&2 || return 1
+    settle
+    part=$(lsblk -lnpo NAME,TYPE "$dev" | awk '$2 == "part" { print $1; exit }')
+    [ -b "$part" ] || return 1
+    echo "$part"
+}
+
+# A new btrfs (sub)volume root is root:root 0755 and unlabeled; give it the
+# owner, mode and SELinux label of the path it will be mounted on.
+#   set_attrs <dir> <final path> <owner[:group]> <mode>
+set_attrs() {
+    local dir=$1 path=$2 owner=$3 mode=$4 ctx
+    chown "$owner" "$dir" 2>/dev/null || log "$owner does not exist yet, leaving $path owned by root"
+    chmod "$mode" "$dir"
+    if ctx=$(matchpathcon -n "$path" 2>/dev/null) && [ -n "$ctx" ]; then
+        chcon "$ctx" "$dir" 2>/dev/null || true
+    fi
+}
+
+mount_tmp() {
+    mkdir -p "$MNT" && mount -o "$MOUNT_OPTS" "$1" "$MNT"
+}
+
+setup_data() {
+    blkid -L "$DATA_LABEL" >/dev/null 2>&1 && return 0
+
+    local want=$((DATA_GB * 1024 * 1024 * 1024)) match=() name size part
+    while read -r name size; do
+        if [ "$size" = "$want" ]; then
+            match+=("$name")
+        fi
+    done < <(blank_disks)
+    if [ "${#match[@]}" -ne 1 ]; then
+        log "expected exactly one blank ${DATA_GB}G disk for $DATA_LABEL, found ${#match[@]}; not formatting anything"
+        return 1
+    fi
+
+    log "formatting /dev/${match[0]} as $DATA_LABEL"
+    part=$(make_partition "/dev/${match[0]}") || return 1
+    mkfs.btrfs -q -f -K -L "$DATA_LABEL" "$part" || return 1
+    settle
+    mount_tmp "$part" || return 1
+    set_attrs "$MNT" "$(home_dir)" "$DEV_USER:" 0700
+    umount "$MNT"
+}
+
+setup_scratch() {
+    [ "${SCRATCH_DISKS:-0}" -gt 0 ] || return 0
+    blkid -L "$SCRATCH_LABEL" >/dev/null 2>&1 && return 0
+
+    # Never the data volume's size, and after the first run only disks of the
+    # sizes that were formatted then, so that a blank volume attached later is
+    # not mistaken for instance storage.
+    local data=$((DATA_GB * 1024 * 1024 * 1024)) disks=() sizes=() name size
+    while read -r name size; do
+        [ "$size" != "$data" ] || continue
+        if [ -s "$STATE" ] && ! grep -qxF "$size" "$STATE"; then
+            continue
+        fi
+        disks+=("$name")
+        sizes+=("$size")
+    done < <(blank_disks)
+    if [ "${#disks[@]}" -ne "$SCRATCH_DISKS" ]; then
+        log "expected $SCRATCH_DISKS blank instance storage disk(s) for $SCRATCH_LABEL, found ${#disks[@]}; not formatting anything"
+        return 1
+    fi
+
+    log "formatting ${disks[*]} as $SCRATCH_LABEL"
+    local parts=() part home sub
+    for name in "${disks[@]}"; do
+        part=$(make_partition "/dev/$name") || return 1
+        parts+=("$part")
+    done
+    mkfs.btrfs -q -f -K -L "$SCRATCH_LABEL" "${parts[@]}" || return 1
+    settle
+    btrfs device scan >/dev/null 2>&1 || true
+    [ -s "$STATE" ] || printf '%s\n' "${sizes[@]}" | sort -u >"$STATE"
+
+    mount_tmp "${parts[0]}" || return 1
+    home=$(home_dir)
+    for sub in var-cache mock home-cache; do
+        if ! btrfs subvolume create "$MNT/$sub" >/dev/null; then
+            umount "$MNT"
+            return 1
+        fi
+    done
+    set_attrs "$MNT/var-cache" /var/cache root:root 0755
+    set_attrs "$MNT/mock" /var/lib/mock root:mock 0775
+    set_attrs "$MNT/home-cache" "$home/.cache" "$DEV_USER:" 0700
+    # rpm owns /var/cache/mock; put it back when the cache comes back empty.
+    if getent group mock >/dev/null; then
+        mkdir "$MNT/var-cache/mock"
+        set_attrs "$MNT/var-cache/mock" /var/cache/mock root:mock 0775
+    fi
+    umount "$MNT"
+}
+
+settle
+rc=0
+setup_data || rc=1
+setup_scratch || rc=1
+exit "$rc"
