@@ -2,7 +2,6 @@
 
 //! Finding and fetching Fedora Cloud images.
 
-use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -15,6 +14,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::arch::Arch;
+use crate::paths;
 
 /// Fedora's machine-readable list of every published image.
 const RELEASES_URL: &str = "https://fedoraproject.org/releases.json";
@@ -150,11 +150,7 @@ pub fn download(http: &Client, image: &CloudImage) -> Result<PathBuf> {
 }
 
 fn cache_dir() -> Result<PathBuf> {
-    if let Some(dir) = env::var_os("XDG_CACHE_HOME").filter(|dir| !dir.is_empty()) {
-        return Ok(Path::new(&dir).join("devclown"));
-    }
-    let home = env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?;
-    Ok(Path::new(&home).join(".cache").join("devclown"))
+    paths::user_dir("XDG_CACHE_HOME", ".cache")
 }
 
 fn sha256_file(path: &Path) -> Result<String> {

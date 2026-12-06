@@ -8,6 +8,7 @@ fast scratch space set up for development and packaging work.
 ## Usage
 
 ```
+devclown config           set up the API key and other settings
 devclown new [NAME]       create a box
 devclown list             list everyone's boxes and their addresses
 devclown ssh [NAME]       log in to a box, or run a command on it
@@ -18,9 +19,10 @@ devclown destroy NAME     delete a box, keeping its data volume
 
 This tool is meant for a single user or a small team. An account is shared and
 boxes (and other resources) are named after their user. The user name is picked
-up from the environment (`$USER`), and can be overridden with `--user`. There
-is no real isolation between users beyond the naming convention. This tool is
-neither designed nor suitable for untrusted environments.
+up from the environment (`$USER`), and can be overridden with `--user` or set
+with `devclown config`. There is no real isolation between users beyond the
+naming convention. This tool is neither designed nor suitable for untrusted
+environments.
 
 `devclown new` options:
 
@@ -41,9 +43,14 @@ installing packages, and reboots once when done.
 
 ## Authentication
 
-Either set `IBMCLOUD_API_KEY`, or log in with the `ibmcloud` CLI
-(`ibmcloud login`); devclown borrows the CLI's session token. No CLI plugins
-are needed.
+devclown uses the API key in `IBMCLOUD_API_KEY`, else the one saved by
+`devclown config`, else the session of the `ibmcloud` CLI (`ibmcloud login`),
+whose token it borrows. No CLI plugins are needed.
+
+`devclown config` asks for the API key and the user name, and writes them to
+`~/.config/devclown/config.toml` as `ibm_cloud_api_key` and `user`. The key is
+stored as it is, in a file only you can read. Both are fallbacks:
+`IBMCLOUD_API_KEY` and `--user` come first when given.
 
 ## What gets created
 

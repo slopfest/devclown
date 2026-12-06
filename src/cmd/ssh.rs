@@ -2,20 +2,17 @@
 
 //! `devclown ssh`: log in to a dev box.
 
-use std::env;
 use std::ffi::OsString;
-use std::fs::DirBuilder;
-use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use clap::Args;
 
 use super::{address_of, box_name, find_box, owner};
-use crate::PREFIX;
 use crate::api::Api;
+use crate::paths;
 use crate::vpc::Vpc;
 
 #[derive(Args)]
@@ -56,19 +53,8 @@ pub fn run(args: SshArgs, user: Option<&str>) -> Result<()> {
 /// would soon have `~/.ssh/known_hosts` contradict itself; so devclown keeps
 /// a file of its own.
 fn known_hosts() -> Result<PathBuf> {
-    let state = match env::var_os("XDG_STATE_HOME").filter(|dir| !dir.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => {
-            let home = env::var_os("HOME").ok_or_else(|| anyhow!("HOME is not set"))?;
-            Path::new(&home).join(".local").join("state")
-        }
-    };
-    let dir = state.join(PREFIX);
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .with_context(|| format!("creating {}", dir.display()))?;
+    let dir = paths::user_dir("XDG_STATE_HOME", ".local/state")?;
+    paths::create_private(&dir)?;
     Ok(dir.join("known_hosts"))
 }
 

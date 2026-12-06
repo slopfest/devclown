@@ -10,9 +10,11 @@ mod api;
 mod arch;
 mod auth;
 mod cmd;
+mod config;
 mod cos;
 mod fedora;
 mod image;
+mod paths;
 mod platform;
 mod sshkey;
 mod userdata;
@@ -40,6 +42,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Set up the API key and other settings
+    Config,
     /// Create a dev box, or finish creating one
     New(cmd::new::NewArgs),
     /// List dev boxes
@@ -61,21 +65,31 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let user = cli.user.as_deref();
-    let result = match cli.command {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("devclown: {err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> anyhow::Result<()> {
+    let flag = cli.user.as_deref();
+    if let Command::Config = cli.command {
+        // Reads the settings itself: it is also the way out of a broken file.
+        return cmd::config::run(flag);
+    }
+    // The user is the one given, else the one on file; failing both, the
+    // commands go by the login name.
+    let user = flag.or(config::load()?.user());
+    match cli.command {
+        Command::Config => unreachable!("handled above"),
         Command::New(args) => cmd::new::run(args, user),
         Command::List => cmd::list::run(),
         Command::Ssh(args) => cmd::ssh::run(args, user),
         Command::Start { name } => cmd::power::start(user, &name),
         Command::Stop { name } => cmd::power::stop(user, &name),
         Command::Destroy(args) => cmd::destroy::run(args, user),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprintln!("devclown: {err:#}");
-            ExitCode::FAILURE
-        }
     }
 }

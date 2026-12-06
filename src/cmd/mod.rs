@@ -11,6 +11,7 @@ use crate::PREFIX;
 use crate::api::wait_for;
 use crate::vpc::{Instance, Vpc, reasons};
 
+pub mod config;
 pub mod destroy;
 pub mod list;
 pub mod new;
@@ -27,8 +28,8 @@ const TAKEN: &[&str] = &[
     "mock",
 ];
 
-/// Who a box is for: what `--user` says, else the login name of whoever
-/// runs devclown. An account is shared by several people, so the user goes
+/// Who a box is for: the user given (by `--user`, or else the settings on
+/// file), else the login name of whoever runs devclown. An account is shared by several people, so the user goes
 /// into the name of everything created for one of them, and is the account
 /// they log in to on their boxes.
 fn user_name(given: Option<&str>) -> Result<String> {
@@ -43,7 +44,7 @@ fn user_name(given: Option<&str>) -> Result<String> {
     let user = tidy_user(&raw);
     match (unusable(&user), given) {
         (None, _) => Ok(user),
-        (Some(why), Some(_)) => bail!("--user {raw:?} {why}"),
+        (Some(why), Some(_)) => bail!("user {raw:?} {why}"),
         (Some(why), None) => bail!("$USER, {raw:?}, {why}; pass --user"),
     }
 }

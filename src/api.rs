@@ -103,7 +103,7 @@ impl Api {
             .connect_timeout(Duration::from_secs(20))
             .timeout(Duration::from_secs(60))
             .build()?;
-        let auth = Auth::from_env(http.clone());
+        let auth = Auth::from_env(http.clone())?;
         Ok(Self { http, auth })
     }
 
