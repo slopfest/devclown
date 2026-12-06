@@ -77,9 +77,10 @@ fi
 # --- packages ---------------------------------------------------------------
 
 # The floating IP is the only route out and may be attached a moment after
-# the box first boots.
+# the box first boots. The mirror is the one dnf is pinned to, in
+# /etc/dnf/repos.override.d/50-devclown-mirror.repo.
 for _ in $(seq 60); do
-    if curl -sS -o /dev/null --max-time 10 https://mirrors.fedoraproject.org/; then
+    if curl -sS -o /dev/null --max-time 10 "$FEDORA_MIRROR/"; then
         break
     fi
     sleep 5
