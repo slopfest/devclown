@@ -5,7 +5,7 @@
 use anyhow::Result;
 
 use super::new::ssh_line;
-use super::{box_name, find_box, name_scratch_disks, owner, wait_status};
+use super::{box_name, find_box, name_scratch_disks, wait_status};
 use crate::api::Api;
 use crate::vpc::Vpc;
 
@@ -45,10 +45,5 @@ pub fn stop(user: Option<&str>, name: &str) -> Result<()> {
     }
     wait_status(&vpc, &instance.id, "stopped")?;
     println!("{name} is stopped");
-    println!(
-        "IBM Cloud discards instance storage on stop: /var/cache, ~/.cache and /var/lib/mock \
-         start out empty next time. /home/{} is on the data volume and stays.",
-        owner(name)
-    );
     Ok(())
 }
