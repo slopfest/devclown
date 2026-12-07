@@ -87,7 +87,7 @@ for _ in $(seq 60); do
 done
 
 dnf -y upgrade --refresh
-dnf -y install fedora-packager centos-packager screen
+dnf -y install fedora-packager centos-packager mock-centos-sig-configs screen
 dnf -y swap nano-default-editor vim-default-editor
 usermod -aG mock "$DEV_USER"
 

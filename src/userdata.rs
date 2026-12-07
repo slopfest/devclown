@@ -121,7 +121,8 @@ const MOCK_EPEL: &[MockTemplate] = &[
     ),
 ];
 
-/// CentOS Stream in mock's templates, on the CentOS mirror.
+/// CentOS Stream in mock's templates, on the CentOS mirror, and its
+/// Hyperscale SIG, whose templates are those of `mock-centos-sig-configs`.
 const MOCK_CENTOS: &[MockTemplate] = &[
     (
         "centos-stream-9.tpl",
@@ -150,6 +151,34 @@ const MOCK_CENTOS: &[MockTemplate] = &[
             ("crb-source", "$releasever-stream/CRB/source/tree/"),
             ("extras-common", "SIGs/$releasever-stream/extras/$basearch/extras-common/"),
         ],
+    ),
+    (
+        "centos-stream-hyperscale.tpl",
+        &[(
+            "Stream-hyperscale",
+            "SIGs/$releasever-stream/hyperscale/$basearch/packages-main/",
+        )],
+    ),
+    (
+        "centos-stream-hyperscale-experimental.tpl",
+        &[(
+            "Stream-hyperscale-experimental",
+            "SIGs/$releasever-stream/hyperscale/$basearch/packages-experimental/",
+        )],
+    ),
+    (
+        "centos-stream-hyperscale-facebook.tpl",
+        &[(
+            "Stream-hyperscale-facebook",
+            "SIGs/$releasever-stream/hyperscale/$basearch/packages-facebook/",
+        )],
+    ),
+    (
+        "centos-stream-hyperscale-spin.tpl",
+        &[(
+            "Stream-hyperscale-spin",
+            "SIGs/$releasever-stream/hyperscale/$basearch/packages-spin/",
+        )],
     ),
 ];
 
@@ -314,6 +343,8 @@ mod tests {
         assert!(firstboot.starts_with("#!/bin/bash\n"));
         assert!(firstboot.contains("compress=zstd:1,noatime,nofail"));
         assert!(firstboot.contains("dnf -y swap nano-default-editor vim-default-editor"));
+        // The Hyperscale templates listed for mock come with this package.
+        assert!(firstboot.contains(" mock-centos-sig-configs "));
         assert!(content(&config, "/etc/yum.repos.d/claude-code.repo").contains("gpgcheck=1"));
     }
 
@@ -394,7 +425,7 @@ mod tests {
             assert_eq!(on_fedora, !on_centos, "{line}");
             templates.insert(template);
         }
-        assert_eq!(templates.len(), 10, "{templates:?}");
+        assert_eq!(templates.len(), 14, "{templates:?}");
 
         for wanted in [
             format!("fedora-branched.tpl updates {FEDORA}/fedora/linux/updates/$releasever/Everything/$basearch/"),
@@ -411,6 +442,14 @@ mod tests {
             format!("centos-stream-9.tpl rt {CENTOS}/$releasever-stream/RT/$basearch/os/"),
             format!("centos-stream-10.tpl crb-debuginfo {CENTOS}/$releasever-stream/CRB/$basearch/debug/tree/"),
             format!("centos-stream-10.tpl extras-common {CENTOS}/SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+            format!(
+                "centos-stream-hyperscale.tpl Stream-hyperscale \
+                 {CENTOS}/SIGs/$releasever-stream/hyperscale/$basearch/packages-main/"
+            ),
+            format!(
+                "centos-stream-hyperscale-facebook.tpl Stream-hyperscale-facebook \
+                 {CENTOS}/SIGs/$releasever-stream/hyperscale/$basearch/packages-facebook/"
+            ),
         ] {
             assert!(text.lines().any(|line| line == wanted), "missing: {wanted}");
         }
