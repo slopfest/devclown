@@ -49,6 +49,142 @@ const FEDORA_REPOS: &[(&str, &str)] = &[
     ("rawhide-source", "development/rawhide/Everything/source/tree/"),
 ];
 
+/// Where mock's chroots get CentOS Stream from: CentOS's own mirror, as the
+/// Fedora one does not carry it.
+const CENTOS_MIRROR: &str = "https://mirror.stream.centos.org";
+
+/// One of mock's templates (`/etc/mock/templates/`), and the repositories in
+/// it with where a mirror keeps each.
+type MockTemplate = (&'static str, &'static [(&'static str, &'static str)]);
+
+/// EPEL in mock's templates, under `pub/epel/` of the Fedora mirror. EPEL 10
+/// has a tree for every minor release, and which of them a chroot is to use
+/// changes as releases come out; `10`, `10s` and `10z` are the names that
+/// move along with that.
+const MOCK_EPEL: &[MockTemplate] = &[
+    (
+        "epel-8.tpl",
+        &[
+            ("epel", "$releasever/Everything/$basearch/"),
+            ("epel-debuginfo", "$releasever/Everything/$basearch/debug/"),
+            ("epel-source", "$releasever/Everything/source/tree/"),
+            ("epel-testing", "testing/$releasever/Everything/$basearch/"),
+            ("epel-testing-debuginfo", "testing/$releasever/Everything/$basearch/debug/"),
+            ("epel-testing-source", "testing/$releasever/Everything/source/tree/"),
+            ("epel-modular", "$releasever/Modular/$basearch/"),
+            ("epel-modular-debuginfo", "$releasever/Modular/$basearch/debug/"),
+            ("epel-modular-source", "$releasever/Modular/source/tree/"),
+        ],
+    ),
+    (
+        "epel-9.tpl",
+        &[
+            ("epel", "$releasever/Everything/$basearch/"),
+            ("epel-debuginfo", "$releasever/Everything/$basearch/debug/"),
+            ("epel-source", "$releasever/Everything/source/tree/"),
+            ("epel-testing", "testing/$releasever/Everything/$basearch/"),
+            ("epel-testing-debuginfo", "testing/$releasever/Everything/$basearch/debug/"),
+            ("epel-testing-source", "testing/$releasever/Everything/source/tree/"),
+        ],
+    ),
+    (
+        "epel-next-9.tpl",
+        &[
+            ("epel-next", "next/$releasever/Everything/$basearch/"),
+            ("epel-next-debuginfo", "next/$releasever/Everything/$basearch/debug/"),
+            ("epel-next-source", "next/$releasever/Everything/source/tree/"),
+            ("epel-next-testing", "testing/next/$releasever/Everything/$basearch/"),
+            ("epel-next-testing-debuginfo", "testing/next/$releasever/Everything/$basearch/debug/"),
+            ("epel-next-testing-source", "testing/next/$releasever/Everything/source/tree/"),
+        ],
+    ),
+    (
+        "epel-10.tpl",
+        &[
+            ("epel", "10/Everything/$basearch/"),
+            ("epel-testing", "testing/10/Everything/$basearch/"),
+        ],
+    ),
+    (
+        "epel-10s.tpl",
+        &[
+            ("epel", "10s/Everything/$basearch/"),
+            ("epel-testing", "testing/10s/Everything/$basearch/"),
+        ],
+    ),
+    (
+        "epel-z-10.tpl",
+        &[
+            ("epel", "10z/Everything/$basearch/"),
+            ("epel-testing", "testing/10z/Everything/$basearch/"),
+        ],
+    ),
+];
+
+/// CentOS Stream in mock's templates, on the CentOS mirror.
+const MOCK_CENTOS: &[MockTemplate] = &[
+    (
+        "centos-stream-9.tpl",
+        &[
+            ("baseos", "$releasever-stream/BaseOS/$basearch/os/"),
+            ("appstream", "$releasever-stream/AppStream/$basearch/os/"),
+            ("crb", "$releasever-stream/CRB/$basearch/os/"),
+            ("highavailability", "$releasever-stream/HighAvailability/$basearch/os/"),
+            ("nfv", "$releasever-stream/NFV/$basearch/os/"),
+            ("rt", "$releasever-stream/RT/$basearch/os/"),
+            ("resilientstorage", "$releasever-stream/ResilientStorage/$basearch/os/"),
+            ("extras-common", "SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+        ],
+    ),
+    (
+        "centos-stream-10.tpl",
+        &[
+            ("baseos", "$releasever-stream/BaseOS/$basearch/os/"),
+            ("baseos-debuginfo", "$releasever-stream/BaseOS/$basearch/debug/tree/"),
+            ("baseos-source", "$releasever-stream/BaseOS/source/tree/"),
+            ("appstream", "$releasever-stream/AppStream/$basearch/os/"),
+            ("appstream-debuginfo", "$releasever-stream/AppStream/$basearch/debug/tree/"),
+            ("appstream-source", "$releasever-stream/AppStream/source/tree/"),
+            ("crb", "$releasever-stream/CRB/$basearch/os/"),
+            ("crb-debuginfo", "$releasever-stream/CRB/$basearch/debug/tree/"),
+            ("crb-source", "$releasever-stream/CRB/source/tree/"),
+            ("extras-common", "SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+        ],
+    ),
+];
+
+/// Where the mirrors for mock are listed for the first-boot script.
+const MOCK_MIRRORS_PATH: &str = "/etc/devclown/mock-mirrors";
+
+/// The mirrors for mock. Its chroots do not use the system's repositories:
+/// theirs are written into its templates, and ask MirrorManager just the
+/// same. This lists what to use instead, a line per repository: template,
+/// repository, base URL. The first-boot script edits the templates to match;
+/// a line for a repository that a template does not have changes nothing.
+fn mock_mirrors() -> String {
+    let mut lines = Vec::new();
+    // mock's templates for Fedora name the repositories as Fedora itself
+    // does, except that the rawhide one calls its own `fedora`.
+    for (id, path) in FEDORA_REPOS {
+        let (template, repo) = match id.strip_prefix("rawhide") {
+            Some(rest) => ("fedora-rawhide.tpl", format!("fedora{rest}")),
+            None => ("fedora-branched.tpl", id.to_string()),
+        };
+        lines.push(format!("{template} {repo} {FEDORA_MIRROR}/pub/fedora/linux/{path}\n"));
+    }
+    for (root, templates) in [
+        (format!("{FEDORA_MIRROR}/pub/epel"), MOCK_EPEL),
+        (CENTOS_MIRROR.to_string(), MOCK_CENTOS),
+    ] {
+        for (template, repos) in templates {
+            for (repo, path) in *repos {
+                lines.push(format!("{template} {repo} {root}/{path}\n"));
+            }
+        }
+    }
+    lines.concat()
+}
+
 /// Where the override below goes. The repo files themselves are the
 /// distribution's, under `/usr/share`; dnf lays the files in this directory
 /// over them, in name order.
@@ -107,6 +243,7 @@ pub fn render(guest: &Guest) -> String {
             file("/etc/systemd/system/devclown-storage.service", "0644", STORAGE_UNIT),
             file("/etc/yum.repos.d/claude-code.repo", "0644", CLAUDE_REPO),
             file(MIRROR_OVERRIDE_PATH, "0644", &mirror_override()),
+            file(MOCK_MIRRORS_PATH, "0644", &mock_mirrors()),
         ],
         "runcmd": [["/usr/local/sbin/devclown-firstboot"]],
         // Reboot into whatever the upgrade installed, but only if
@@ -228,5 +365,62 @@ mod tests {
         // Not the `SRPMS/` of Fedora's commented-out base URLs, which is gone.
         assert!(text.contains("/updates/$releasever/Everything/source/tree/\n"));
         assert!(text.contains("/updates/testing/$releasever/Everything/source/tree/\n"));
+    }
+
+    #[test]
+    fn lists_mirrors_for_mock() {
+        const FEDORA: &str = "https://d2lzkl7pfhq30w.cloudfront.net/pub";
+        const CENTOS: &str = "https://mirror.stream.centos.org";
+
+        let (_, config) = rendered();
+        let text = content(&config, "/etc/devclown/mock-mirrors");
+        assert!(text.ends_with('\n'));
+
+        let mut seen = std::collections::HashSet::new();
+        let mut templates = std::collections::BTreeSet::new();
+        for line in text.lines() {
+            // What the first-boot script splits a line into.
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let [template, repo, url] = fields[..] else {
+                panic!("not three fields: {line:?}");
+            };
+            assert!(template.ends_with(".tpl"), "{line}");
+            assert!(seen.insert((template, repo)), "listed twice: {line}");
+            assert!(url.ends_with('/'), "{line}");
+            // CentOS Stream is on its own mirror, and nothing else is.
+            let on_centos = url.starts_with(&format!("{CENTOS}/"));
+            let on_fedora = url.starts_with(&format!("{FEDORA}/"));
+            assert_eq!(on_centos, template.starts_with("centos-stream-"), "{line}");
+            assert_eq!(on_fedora, !on_centos, "{line}");
+            templates.insert(template);
+        }
+        assert_eq!(templates.len(), 10, "{templates:?}");
+
+        for wanted in [
+            format!("fedora-branched.tpl updates {FEDORA}/fedora/linux/updates/$releasever/Everything/$basearch/"),
+            format!("fedora-branched.tpl fedora-source {FEDORA}/fedora/linux/releases/$releasever/Everything/source/tree/"),
+            // mock's rawhide template calls rawhide `fedora`.
+            format!("fedora-rawhide.tpl fedora {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/os/"),
+            format!("fedora-rawhide.tpl fedora-debuginfo {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/debug/tree/"),
+            format!("epel-8.tpl epel-modular {FEDORA}/epel/$releasever/Modular/$basearch/"),
+            format!("epel-9.tpl epel-testing-source {FEDORA}/epel/testing/$releasever/Everything/source/tree/"),
+            format!("epel-next-9.tpl epel-next-testing {FEDORA}/epel/testing/next/$releasever/Everything/$basearch/"),
+            format!("epel-10.tpl epel {FEDORA}/epel/10/Everything/$basearch/"),
+            format!("epel-10s.tpl epel-testing {FEDORA}/epel/testing/10s/Everything/$basearch/"),
+            format!("epel-z-10.tpl epel {FEDORA}/epel/10z/Everything/$basearch/"),
+            format!("centos-stream-9.tpl rt {CENTOS}/$releasever-stream/RT/$basearch/os/"),
+            format!("centos-stream-10.tpl crb-debuginfo {CENTOS}/$releasever-stream/CRB/$basearch/debug/tree/"),
+            format!("centos-stream-10.tpl extras-common {CENTOS}/SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+        ] {
+            assert!(text.lines().any(|line| line == wanted), "missing: {wanted}");
+        }
+        // In the rawhide template nothing is a release, and the other way round.
+        for line in text.lines() {
+            assert_eq!(
+                line.starts_with("fedora-rawhide.tpl "),
+                line.contains("/development/rawhide/"),
+                "{line}"
+            );
+        }
     }
 }

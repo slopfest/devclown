@@ -90,6 +90,26 @@ dnf -y upgrade --refresh
 dnf -y install fedora-packager centos-packager screen
 dnf -y swap nano-default-editor vim-default-editor
 usermod -aG mock "$DEV_USER"
+
+# mock builds its chroots from the repositories written into its templates,
+# not from the system's, and those ask MirrorManager as well.
+# /etc/devclown/mock-mirrors says where to go instead, a line per repository:
+# template, repository, base URL. The metalink that the base URL replaces
+# stays behind as a comment.
+edited=/run/devclown/template
+while read -r template; do
+    [ -f "/etc/mock/templates/$template" ] || continue
+    awk -v template="$template" '
+        NR == FNR { if ($1 == template) url[$2] = $3; next }
+        /^\[.*\]$/ { repo = substr($0, 2, length($0) - 2) }
+        /^metalink=/ && (repo in url) { print "#" $0; print "baseurl=" url[repo]; next }
+        { print }
+    ' /etc/devclown/mock-mirrors "/etc/mock/templates/$template" >"$edited"
+    # Written through, so that owner, mode and label stay as packaged.
+    cat "$edited" >"/etc/mock/templates/$template"
+done < <(cut -d' ' -f1 /etc/devclown/mock-mirrors | sort -u)
+rm -f "$edited"
+
 # Last, from Anthropic's repository (/etc/yum.repos.d/claude-code.repo): if
 # that is unreachable, everything from Fedora is already in place.
 dnf -y install claude-code

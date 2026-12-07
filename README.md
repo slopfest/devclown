@@ -106,10 +106,13 @@ cloud-init (see `guest/`) does the following on first boot:
 - formats the instance storage as btrfs, with subvolumes mounted on
   `/var/cache`, `/home/USER/.cache` and `/var/lib/mock`
 - pins dnf to one Fedora mirror (`/etc/dnf/repos.override.d/`), as the ones
-  MirrorManager picks for IBM Cloud are poor; mock's chroots are not covered
+  MirrorManager picks for IBM Cloud are poor
 - upgrades all packages, installs `fedora-packager`, `centos-packager`,
   `screen` and `claude-code` (from Anthropic's repository), makes vim the
   default editor, and adds the user to the `mock` group
+- pins mock's Fedora, EPEL and CentOS Stream chroots to fixed mirrors too, by
+  replacing the metalinks in `/etc/mock/templates/` with base URLs (the
+  edited templates no longer follow updates of `mock-core-configs`)
 - reboots
 
 All of these filesystems are mounted with `compress=zstd:1`.
