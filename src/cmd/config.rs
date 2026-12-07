@@ -23,7 +23,10 @@ pub fn run(user: Option<&str>) -> Result<()> {
         }
     };
     let env_key = env::var(API_KEY_VAR).ok();
-    let env_key = env_key.as_deref().map(str::trim).filter(|key| !key.is_empty());
+    let env_key = env_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|key| !key.is_empty());
     // Who the other commands would take the user to be right now.
     let default_user = user_name(user.or(current.user())).ok();
 
@@ -55,7 +58,10 @@ impl Asking<'_> {
         write!(self.output, "{question}")?;
         self.output.flush()?;
         let mut answer = String::new();
-        let read = self.input.read_line(&mut answer).context("reading the answer")?;
+        let read = self
+            .input
+            .read_line(&mut answer)
+            .context("reading the answer")?;
         if !self.terminal {
             writeln!(self.output)?;
         }
@@ -105,7 +111,10 @@ fn interview(
         match unusable(&user) {
             None => {
                 if user != raw {
-                    writeln!(asking.output, "{raw:?} becomes {user}, to go into resource names and be the login")?;
+                    writeln!(
+                        asking.output,
+                        "{raw:?} becomes {user}, to go into resource names and be the login"
+                    )?;
                 }
                 break user;
             }
@@ -158,11 +167,19 @@ mod tests {
 
     #[test]
     fn enter_keeps_what_would_be_used_anyway() {
-        let (settings, printed) = answered("\n\n", Some(ENV_KEY), &saved(Some(SAVED_KEY)), Some("alice"));
+        let (settings, printed) = answered(
+            "\n\n",
+            Some(ENV_KEY),
+            &saved(Some(SAVED_KEY)),
+            Some("alice"),
+        );
         let settings = settings.unwrap();
         assert_eq!(settings.api_key(), Some(ENV_KEY));
         assert_eq!(settings.user(), Some("alice"));
-        assert!(printed.contains("[the one in $IBMCLOUD_API_KEY]"), "{printed}");
+        assert!(
+            printed.contains("[the one in $IBMCLOUD_API_KEY]"),
+            "{printed}"
+        );
         assert!(printed.contains("User [alice]: "), "{printed}");
 
         let (settings, printed) = answered("\n\n", None, &saved(Some(SAVED_KEY)), Some("alice"));
@@ -171,33 +188,55 @@ mod tests {
 
         let (settings, printed) = answered("\n\n", None, &saved(None), Some("alice"));
         assert_eq!(settings.unwrap().api_key(), None);
-        assert!(printed.contains("[none: use the ibmcloud CLI login]"), "{printed}");
+        assert!(
+            printed.contains("[none: use the ibmcloud CLI login]"),
+            "{printed}"
+        );
     }
 
     #[test]
     fn takes_what_is_typed() {
-        let (settings, printed) =
-            answered("  0123abcd-typed  \nBob.Smith\n", Some(ENV_KEY), &saved(Some(SAVED_KEY)), Some("alice"));
+        let (settings, printed) = answered(
+            "  0123abcd-typed  \nBob.Smith\n",
+            Some(ENV_KEY),
+            &saved(Some(SAVED_KEY)),
+            Some("alice"),
+        );
         let settings = settings.unwrap();
         assert_eq!(settings.api_key(), Some("0123abcd-typed"));
         assert_eq!(settings.user(), Some("bobsmith"));
-        assert!(printed.contains("\"Bob.Smith\" becomes bobsmith"), "{printed}");
+        assert!(
+            printed.contains("\"Bob.Smith\" becomes bobsmith"),
+            "{printed}"
+        );
     }
 
     #[test]
     fn never_prints_a_key() {
         for answers in ["\n\n", "0123abcd-typed\n\n"] {
-            let (_, printed) = answered(answers, Some(ENV_KEY), &saved(Some(SAVED_KEY)), Some("alice"));
+            let (_, printed) = answered(
+                answers,
+                Some(ENV_KEY),
+                &saved(Some(SAVED_KEY)),
+                Some("alice"),
+            );
             assert!(!printed.contains("0123abcd"), "{printed}");
         }
     }
 
     #[test]
     fn asks_again_for_a_user_that_will_not_do() {
-        let (settings, printed) = answered("\nroot\n9lives\nbob\n", None, &saved(None), Some("alice"));
+        let (settings, printed) =
+            answered("\nroot\n9lives\nbob\n", None, &saved(None), Some("alice"));
         assert_eq!(settings.unwrap().user(), Some("bob"));
-        assert!(printed.contains("\"root\" is a system account"), "{printed}");
-        assert!(printed.contains("\"9lives\" does not start with a letter"), "{printed}");
+        assert!(
+            printed.contains("\"root\" is a system account"),
+            "{printed}"
+        );
+        assert!(
+            printed.contains("\"9lives\" does not start with a letter"),
+            "{printed}"
+        );
         assert_eq!(printed.matches("User [alice]: ").count(), 3);
     }
 
@@ -213,7 +252,10 @@ mod tests {
         // Nothing to read at all: the defaults do, if there are any.
         let (settings, _) = answered("", Some(ENV_KEY), &saved(None), Some("alice"));
         let settings = settings.unwrap();
-        assert_eq!((settings.api_key(), settings.user()), (Some(ENV_KEY), Some("alice")));
+        assert_eq!(
+            (settings.api_key(), settings.user()),
+            (Some(ENV_KEY), Some("alice"))
+        );
 
         let (settings, _) = answered("", None, &saved(None), None);
         assert!(settings.is_err());

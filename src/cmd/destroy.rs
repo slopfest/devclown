@@ -83,7 +83,10 @@ pub fn run(args: DestroyArgs, user: Option<&str>) -> Result<()> {
 
     println!("This will delete:");
     if let Some(instance) = &instance {
-        println!("  instance        {} ({}), with its boot volume", instance.name, instance.status);
+        println!(
+            "  instance        {} ({}), with its boot volume",
+            instance.name, instance.status
+        );
     }
     for ip in &addresses {
         println!("  floating ip     {} ({})", ip.name, ip.address);

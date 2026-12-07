@@ -482,10 +482,7 @@ impl<'a> Vpc<'a> {
 
     /// Requests a `start` or `stop`.
     pub fn instance_action(&self, id: &str, action: &str) -> Result<()> {
-        self.post::<Value>(
-            &format!("instances/{id}/actions"),
-            &json!({"type": action}),
-        )?;
+        self.post::<Value>(&format!("instances/{id}/actions"), &json!({"type": action}))?;
         Ok(())
     }
 
@@ -619,9 +616,10 @@ mod tests {
         assert_eq!(image.sha256(), Some("50bd"));
         assert_eq!(image.arch(), Some("amd64"));
 
-        let pending: Image =
-            serde_json::from_value(json!({"id": "r006-2", "name": "x", "status": "pending", "file": {}}))
-                .unwrap();
+        let pending: Image = serde_json::from_value(
+            json!({"id": "r006-2", "name": "x", "status": "pending", "file": {}}),
+        )
+        .unwrap();
         assert_eq!(pending.sha256(), None);
     }
 }

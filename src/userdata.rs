@@ -36,17 +36,44 @@ const FEDORA_MIRROR: &str = "https://d2lzkl7pfhq30w.cloudfront.net";
 /// current.
 const FEDORA_REPOS: &[(&str, &str)] = &[
     ("fedora", "releases/$releasever/Everything/$basearch/os/"),
-    ("fedora-debuginfo", "releases/$releasever/Everything/$basearch/debug/tree/"),
-    ("fedora-source", "releases/$releasever/Everything/source/tree/"),
+    (
+        "fedora-debuginfo",
+        "releases/$releasever/Everything/$basearch/debug/tree/",
+    ),
+    (
+        "fedora-source",
+        "releases/$releasever/Everything/source/tree/",
+    ),
     ("updates", "updates/$releasever/Everything/$basearch/"),
-    ("updates-debuginfo", "updates/$releasever/Everything/$basearch/debug/"),
-    ("updates-source", "updates/$releasever/Everything/source/tree/"),
-    ("updates-testing", "updates/testing/$releasever/Everything/$basearch/"),
-    ("updates-testing-debuginfo", "updates/testing/$releasever/Everything/$basearch/debug/"),
-    ("updates-testing-source", "updates/testing/$releasever/Everything/source/tree/"),
+    (
+        "updates-debuginfo",
+        "updates/$releasever/Everything/$basearch/debug/",
+    ),
+    (
+        "updates-source",
+        "updates/$releasever/Everything/source/tree/",
+    ),
+    (
+        "updates-testing",
+        "updates/testing/$releasever/Everything/$basearch/",
+    ),
+    (
+        "updates-testing-debuginfo",
+        "updates/testing/$releasever/Everything/$basearch/debug/",
+    ),
+    (
+        "updates-testing-source",
+        "updates/testing/$releasever/Everything/source/tree/",
+    ),
     ("rawhide", "development/rawhide/Everything/$basearch/os/"),
-    ("rawhide-debuginfo", "development/rawhide/Everything/$basearch/debug/tree/"),
-    ("rawhide-source", "development/rawhide/Everything/source/tree/"),
+    (
+        "rawhide-debuginfo",
+        "development/rawhide/Everything/$basearch/debug/tree/",
+    ),
+    (
+        "rawhide-source",
+        "development/rawhide/Everything/source/tree/",
+    ),
 ];
 
 /// Where mock's chroots get CentOS Stream from: CentOS's own mirror, as the
@@ -69,10 +96,19 @@ const MOCK_EPEL: &[MockTemplate] = &[
             ("epel-debuginfo", "$releasever/Everything/$basearch/debug/"),
             ("epel-source", "$releasever/Everything/source/tree/"),
             ("epel-testing", "testing/$releasever/Everything/$basearch/"),
-            ("epel-testing-debuginfo", "testing/$releasever/Everything/$basearch/debug/"),
-            ("epel-testing-source", "testing/$releasever/Everything/source/tree/"),
+            (
+                "epel-testing-debuginfo",
+                "testing/$releasever/Everything/$basearch/debug/",
+            ),
+            (
+                "epel-testing-source",
+                "testing/$releasever/Everything/source/tree/",
+            ),
             ("epel-modular", "$releasever/Modular/$basearch/"),
-            ("epel-modular-debuginfo", "$releasever/Modular/$basearch/debug/"),
+            (
+                "epel-modular-debuginfo",
+                "$releasever/Modular/$basearch/debug/",
+            ),
             ("epel-modular-source", "$releasever/Modular/source/tree/"),
         ],
     ),
@@ -83,19 +119,40 @@ const MOCK_EPEL: &[MockTemplate] = &[
             ("epel-debuginfo", "$releasever/Everything/$basearch/debug/"),
             ("epel-source", "$releasever/Everything/source/tree/"),
             ("epel-testing", "testing/$releasever/Everything/$basearch/"),
-            ("epel-testing-debuginfo", "testing/$releasever/Everything/$basearch/debug/"),
-            ("epel-testing-source", "testing/$releasever/Everything/source/tree/"),
+            (
+                "epel-testing-debuginfo",
+                "testing/$releasever/Everything/$basearch/debug/",
+            ),
+            (
+                "epel-testing-source",
+                "testing/$releasever/Everything/source/tree/",
+            ),
         ],
     ),
     (
         "epel-next-9.tpl",
         &[
             ("epel-next", "next/$releasever/Everything/$basearch/"),
-            ("epel-next-debuginfo", "next/$releasever/Everything/$basearch/debug/"),
-            ("epel-next-source", "next/$releasever/Everything/source/tree/"),
-            ("epel-next-testing", "testing/next/$releasever/Everything/$basearch/"),
-            ("epel-next-testing-debuginfo", "testing/next/$releasever/Everything/$basearch/debug/"),
-            ("epel-next-testing-source", "testing/next/$releasever/Everything/source/tree/"),
+            (
+                "epel-next-debuginfo",
+                "next/$releasever/Everything/$basearch/debug/",
+            ),
+            (
+                "epel-next-source",
+                "next/$releasever/Everything/source/tree/",
+            ),
+            (
+                "epel-next-testing",
+                "testing/next/$releasever/Everything/$basearch/",
+            ),
+            (
+                "epel-next-testing-debuginfo",
+                "testing/next/$releasever/Everything/$basearch/debug/",
+            ),
+            (
+                "epel-next-testing-source",
+                "testing/next/$releasever/Everything/source/tree/",
+            ),
         ],
     ),
     (
@@ -130,26 +187,50 @@ const MOCK_CENTOS: &[MockTemplate] = &[
             ("baseos", "$releasever-stream/BaseOS/$basearch/os/"),
             ("appstream", "$releasever-stream/AppStream/$basearch/os/"),
             ("crb", "$releasever-stream/CRB/$basearch/os/"),
-            ("highavailability", "$releasever-stream/HighAvailability/$basearch/os/"),
+            (
+                "highavailability",
+                "$releasever-stream/HighAvailability/$basearch/os/",
+            ),
             ("nfv", "$releasever-stream/NFV/$basearch/os/"),
             ("rt", "$releasever-stream/RT/$basearch/os/"),
-            ("resilientstorage", "$releasever-stream/ResilientStorage/$basearch/os/"),
-            ("extras-common", "SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+            (
+                "resilientstorage",
+                "$releasever-stream/ResilientStorage/$basearch/os/",
+            ),
+            (
+                "extras-common",
+                "SIGs/$releasever-stream/extras/$basearch/extras-common/",
+            ),
         ],
     ),
     (
         "centos-stream-10.tpl",
         &[
             ("baseos", "$releasever-stream/BaseOS/$basearch/os/"),
-            ("baseos-debuginfo", "$releasever-stream/BaseOS/$basearch/debug/tree/"),
+            (
+                "baseos-debuginfo",
+                "$releasever-stream/BaseOS/$basearch/debug/tree/",
+            ),
             ("baseos-source", "$releasever-stream/BaseOS/source/tree/"),
             ("appstream", "$releasever-stream/AppStream/$basearch/os/"),
-            ("appstream-debuginfo", "$releasever-stream/AppStream/$basearch/debug/tree/"),
-            ("appstream-source", "$releasever-stream/AppStream/source/tree/"),
+            (
+                "appstream-debuginfo",
+                "$releasever-stream/AppStream/$basearch/debug/tree/",
+            ),
+            (
+                "appstream-source",
+                "$releasever-stream/AppStream/source/tree/",
+            ),
             ("crb", "$releasever-stream/CRB/$basearch/os/"),
-            ("crb-debuginfo", "$releasever-stream/CRB/$basearch/debug/tree/"),
+            (
+                "crb-debuginfo",
+                "$releasever-stream/CRB/$basearch/debug/tree/",
+            ),
             ("crb-source", "$releasever-stream/CRB/source/tree/"),
-            ("extras-common", "SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+            (
+                "extras-common",
+                "SIGs/$releasever-stream/extras/$basearch/extras-common/",
+            ),
         ],
     ),
     (
@@ -199,7 +280,9 @@ fn mock_mirrors() -> String {
             Some(rest) => ("fedora-rawhide.tpl", format!("fedora{rest}")),
             None => ("fedora-branched.tpl", id.to_string()),
         };
-        lines.push(format!("{template} {repo} {FEDORA_MIRROR}/pub/fedora/linux/{path}\n"));
+        lines.push(format!(
+            "{template} {repo} {FEDORA_MIRROR}/pub/fedora/linux/{path}\n"
+        ));
     }
     for (root, templates) in [
         (format!("{FEDORA_MIRROR}/pub/epel"), MOCK_EPEL),
@@ -225,7 +308,9 @@ const MIRROR_OVERRIDE_PATH: &str = "/etc/dnf/repos.override.d/50-devclown-mirror
 /// changes, so the ones that are off stay off; and a section for a
 /// repository that is not there (yet) is passed over.
 fn mirror_override() -> String {
-    let mut text = String::from("# Written by devclown: use one fixed mirror instead of asking MirrorManager.\n");
+    let mut text = String::from(
+        "# Written by devclown: use one fixed mirror instead of asking MirrorManager.\n",
+    );
     for (id, path) in FEDORA_REPOS {
         text.push_str(&format!(
             "\n[{id}]\nbaseurl={FEDORA_MIRROR}/pub/fedora/linux/{path}\nmetalink=\n"
@@ -296,7 +381,9 @@ mod tests {
             data_gb: 500,
             scratch_disks: 1,
         });
-        let body = text.strip_prefix("#cloud-config\n").expect("cloud-config header");
+        let body = text
+            .strip_prefix("#cloud-config\n")
+            .expect("cloud-config header");
         let config = serde_json::from_str(body).expect("JSON body");
         (text, config)
     }
@@ -337,7 +424,10 @@ mod tests {
         let (_, config) = rendered();
         let storage = &config["write_files"][1];
         assert_eq!(storage["permissions"], "0755");
-        assert_eq!(content(&config, "/usr/local/sbin/devclown-storage"), STORAGE);
+        assert_eq!(
+            content(&config, "/usr/local/sbin/devclown-storage"),
+            STORAGE
+        );
 
         let firstboot = content(&config, "/usr/local/sbin/devclown-firstboot");
         assert!(firstboot.starts_with("#!/bin/bash\n"));
@@ -382,7 +472,8 @@ mod tests {
                 panic!("unexpected settings in {section:?}");
             };
             assert!(
-                baseurl.starts_with("baseurl=https://d2lzkl7pfhq30w.cloudfront.net/pub/fedora/linux/"),
+                baseurl
+                    .starts_with("baseurl=https://d2lzkl7pfhq30w.cloudfront.net/pub/fedora/linux/"),
                 "{baseurl}"
             );
             assert!(baseurl.ends_with('/'), "{baseurl}");
@@ -428,20 +519,36 @@ mod tests {
         assert_eq!(templates.len(), 14, "{templates:?}");
 
         for wanted in [
-            format!("fedora-branched.tpl updates {FEDORA}/fedora/linux/updates/$releasever/Everything/$basearch/"),
-            format!("fedora-branched.tpl fedora-source {FEDORA}/fedora/linux/releases/$releasever/Everything/source/tree/"),
+            format!(
+                "fedora-branched.tpl updates {FEDORA}/fedora/linux/updates/$releasever/Everything/$basearch/"
+            ),
+            format!(
+                "fedora-branched.tpl fedora-source {FEDORA}/fedora/linux/releases/$releasever/Everything/source/tree/"
+            ),
             // mock's rawhide template calls rawhide `fedora`.
-            format!("fedora-rawhide.tpl fedora {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/os/"),
-            format!("fedora-rawhide.tpl fedora-debuginfo {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/debug/tree/"),
+            format!(
+                "fedora-rawhide.tpl fedora {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/os/"
+            ),
+            format!(
+                "fedora-rawhide.tpl fedora-debuginfo {FEDORA}/fedora/linux/development/rawhide/Everything/$basearch/debug/tree/"
+            ),
             format!("epel-8.tpl epel-modular {FEDORA}/epel/$releasever/Modular/$basearch/"),
-            format!("epel-9.tpl epel-testing-source {FEDORA}/epel/testing/$releasever/Everything/source/tree/"),
-            format!("epel-next-9.tpl epel-next-testing {FEDORA}/epel/testing/next/$releasever/Everything/$basearch/"),
+            format!(
+                "epel-9.tpl epel-testing-source {FEDORA}/epel/testing/$releasever/Everything/source/tree/"
+            ),
+            format!(
+                "epel-next-9.tpl epel-next-testing {FEDORA}/epel/testing/next/$releasever/Everything/$basearch/"
+            ),
             format!("epel-10.tpl epel {FEDORA}/epel/10/Everything/$basearch/"),
             format!("epel-10s.tpl epel-testing {FEDORA}/epel/testing/10s/Everything/$basearch/"),
             format!("epel-z-10.tpl epel {FEDORA}/epel/10z/Everything/$basearch/"),
             format!("centos-stream-9.tpl rt {CENTOS}/$releasever-stream/RT/$basearch/os/"),
-            format!("centos-stream-10.tpl crb-debuginfo {CENTOS}/$releasever-stream/CRB/$basearch/debug/tree/"),
-            format!("centos-stream-10.tpl extras-common {CENTOS}/SIGs/$releasever-stream/extras/$basearch/extras-common/"),
+            format!(
+                "centos-stream-10.tpl crb-debuginfo {CENTOS}/$releasever-stream/CRB/$basearch/debug/tree/"
+            ),
+            format!(
+                "centos-stream-10.tpl extras-common {CENTOS}/SIGs/$releasever-stream/extras/$basearch/extras-common/"
+            ),
             format!(
                 "centos-stream-hyperscale.tpl Stream-hyperscale \
                  {CENTOS}/SIGs/$releasever-stream/hyperscale/$basearch/packages-main/"

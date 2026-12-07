@@ -45,7 +45,11 @@ pub fn ensure(
             && image.sha256() == Some(source.sha256.as_str())
     });
     if let Some(image) = same_file {
-        report("image", &image.name, &format!("exists, {}", source.filename));
+        report(
+            "image",
+            &image.name,
+            &format!("exists, {}", source.filename),
+        );
         return Ok(Some(image.clone()));
     }
 
@@ -78,7 +82,15 @@ pub fn ensure(
         report("image", &name, &plan);
         return Ok(None);
     }
-    import(api, vpc, need(group, "resource group")?, arch, &source, &name).map(Some)
+    import(
+        api,
+        vpc,
+        need(group, "resource group")?,
+        arch,
+        &source,
+        &name,
+    )
+    .map(Some)
 }
 
 fn import(

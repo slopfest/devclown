@@ -27,7 +27,10 @@ const REFRESH_MARGIN: u64 = 300;
 
 enum Source {
     /// An API key, and where it was found.
-    ApiKey { key: String, origin: String },
+    ApiKey {
+        key: String,
+        origin: String,
+    },
     Cli,
 }
 
@@ -220,10 +223,16 @@ mod tests {
     #[test]
     fn prefers_the_key_in_the_environment() {
         let key = |text: &str, env: bool| Some((text.to_string(), env));
-        assert_eq!(choose_key(Some("from-env"), Some("on-file")), key("from-env", true));
+        assert_eq!(
+            choose_key(Some("from-env"), Some("on-file")),
+            key("from-env", true)
+        );
         assert_eq!(choose_key(Some(" from-env\n"), None), key("from-env", true));
         assert_eq!(choose_key(None, Some("on-file")), key("on-file", false));
-        assert_eq!(choose_key(Some("  "), Some("on-file")), key("on-file", false));
+        assert_eq!(
+            choose_key(Some("  "), Some("on-file")),
+            key("on-file", false)
+        );
         assert_eq!(choose_key(None, None), None);
         assert_eq!(choose_key(Some(""), Some(" ")), None);
     }

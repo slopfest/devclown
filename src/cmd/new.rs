@@ -20,7 +20,9 @@ use crate::image;
 use crate::platform;
 use crate::sshkey::{self, PublicKey};
 use crate::userdata::{self, Guest};
-use crate::vpc::{FloatingIp, Instance, Key, Named, Network, Profile, REGION, SecurityGroup, Subnet, Volume, Vpc};
+use crate::vpc::{
+    FloatingIp, Instance, Key, Named, Network, Profile, REGION, SecurityGroup, Subnet, Volume, Vpc,
+};
 use crate::{PREFIX, report};
 
 const ARCH: Arch = Arch::X86_64;
@@ -92,7 +94,12 @@ pub fn run(args: NewArgs, user: Option<&str>) -> Result<()> {
             instance
         }
         None => {
-            let request = Request { user, name: &name, sources: &sources, key: &key };
+            let request = Request {
+                user,
+                name: &name,
+                sources: &sources,
+                key: &key,
+            };
             match create(&api, &vpc, &args, &request, group.as_ref())? {
                 Some(instance) => instance,
                 None => return Ok(()), // dry run
@@ -117,7 +124,9 @@ pub fn run(args: NewArgs, user: Option<&str>) -> Result<()> {
     let reachable = wait_ssh(&address.address);
     println!("{name} is up: ssh {user}@{}", address.address);
     if !reachable {
-        println!("(sshd did not answer from here yet; check --allow-ssh-from if it stays that way)");
+        println!(
+            "(sshd did not answer from here yet; check --allow-ssh-from if it stays that way)"
+        );
     }
     if created {
         println!();
@@ -142,9 +151,12 @@ fn create(
     let dry_run = args.dry_run;
     let name = request.name;
 
-    let profile = vpc
-        .profile(&args.profile)?
-        .ok_or_else(|| anyhow!("instance profile {} is not offered in {REGION}", args.profile))?;
+    let profile = vpc.profile(&args.profile)?.ok_or_else(|| {
+        anyhow!(
+            "instance profile {} is not offered in {REGION}",
+            args.profile
+        )
+    })?;
     if profile.arch() != Some(ARCH.ibm()) {
         bail!("instance profile {} is not {}", profile.name, ARCH.fedora());
     }
@@ -165,17 +177,30 @@ fn create(
     let key = ensure_key(vpc, request.user, request.key, group, dry_run)?;
     let network = ensure_network(vpc, group, dry_run)?;
     let subnet = ensure_subnet(vpc, network.as_ref(), &zone, group, dry_run)?;
-    let firewall = ensure_security_group(vpc, network.as_ref(), name, request.sources, group, dry_run)?;
+    let firewall =
+        ensure_security_group(vpc, network.as_ref(), name, request.sources, group, dry_run)?;
     let image = image::ensure(api, vpc, group, ARCH, args.release, dry_run)?;
 
     let (data_gb, data_volume) = match &data {
         Some(volume) => {
-            report("data volume", &data_name, &format!("exists, {}G, will be attached", volume.capacity));
+            report(
+                "data volume",
+                &data_name,
+                &format!("exists, {}G, will be attached", volume.capacity),
+            );
             (volume.capacity, json!({"id": volume.id}))
         }
         None => {
-            let plan = if dry_run { "would create" } else { "will be created" };
-            report("data volume", &data_name, &format!("{plan}, {}G {DATA_PROFILE}", args.data_size));
+            let plan = if dry_run {
+                "would create"
+            } else {
+                "will be created"
+            };
+            report(
+                "data volume",
+                &data_name,
+                &format!("{plan}, {}G {DATA_PROFILE}", args.data_size),
+            );
             let volume = json!({
                 "name": data_name,
                 "capacity": args.data_size,
@@ -296,7 +321,11 @@ fn ensure_key(
     group: Option<&Named>,
     dry_run: bool,
 ) -> Result<Option<Key>> {
-    if let Some(existing) = vpc.keys()?.into_iter().find(|k| k.fingerprint == key.fingerprint) {
+    if let Some(existing) = vpc
+        .keys()?
+        .into_iter()
+        .find(|k| k.fingerprint == key.fingerprint)
+    {
         report("ssh key", &existing.name, "exists");
         return Ok(Some(existing));
     }
@@ -358,15 +387,30 @@ fn name_network_parts(vpc: &Vpc, network: &Network, dry_run: bool) -> Result<()>
     let id = &network.id;
     if let Some(acl) = &network.default_network_acl {
         let path = format!("network_acls/{}", acl.id);
-        tidy("network acl", path, &acl.name, format!("{PREFIX}-default-acl"))?;
+        tidy(
+            "network acl",
+            path,
+            &acl.name,
+            format!("{PREFIX}-default-acl"),
+        )?;
     }
     if let Some(group) = &network.default_security_group {
         let path = format!("security_groups/{}", group.id);
-        tidy("security group", path, &group.name, format!("{PREFIX}-default-sg"))?;
+        tidy(
+            "security group",
+            path,
+            &group.name,
+            format!("{PREFIX}-default-sg"),
+        )?;
     }
     if let Some(table) = &network.default_routing_table {
         let path = format!("vpcs/{id}/routing_tables/{}", table.id);
-        tidy("routing table", path, &table.name, format!("{PREFIX}-default-routes"))?;
+        tidy(
+            "routing table",
+            path,
+            &table.name,
+            format!("{PREFIX}-default-routes"),
+        )?;
     }
     for prefix in vpc.address_prefixes(id)? {
         if prefix.is_default {
@@ -440,7 +484,11 @@ fn ensure_security_group(
         .collect::<Vec<_>>()
         .join(", ");
     if dry_run {
-        report("security group", name, &format!("would create, ssh from {allowed}"));
+        report(
+            "security group",
+            name,
+            &format!("would create, ssh from {allowed}"),
+        );
         return Ok(None);
     }
     let network = need(network, "VPC")?;
@@ -460,7 +508,11 @@ fn ensure_security_group(
         }));
     }
     let created = vpc.create_security_group(name, &network.id, &group.id, rules)?;
-    report("security group", name, &format!("created, ssh from {allowed}"));
+    report(
+        "security group",
+        name,
+        &format!("created, ssh from {allowed}"),
+    );
     Ok(Some(created))
 }
 
@@ -479,7 +531,11 @@ fn ensure_floating_ip(
     let addresses = vpc.floating_ips()?;
     let attached = |ip: &FloatingIp| ip.target.as_ref().is_some_and(|t| t.id == vni);
     if let Some(existing) = addresses.iter().find(|ip| attached(ip)) {
-        report("floating ip", &existing.name, &format!("exists, {}", existing.address));
+        report(
+            "floating ip",
+            &existing.name,
+            &format!("exists, {}", existing.address),
+        );
         return Ok(Some(existing.clone()));
     }
 
@@ -489,7 +545,11 @@ fn ensure_floating_ip(
         bail!("floating IP {name} already exists and is attached to something else");
     }
     if dry_run {
-        let plan = if spare.is_some() { "would attach" } else { "would create" };
+        let plan = if spare.is_some() {
+            "would attach"
+        } else {
+            "would create"
+        };
         report("floating ip", name, plan);
         return Ok(None);
     }
@@ -499,7 +559,11 @@ fn ensure_floating_ip(
         None => vpc.create_floating_ip(name, &group.id, vni),
     })
     .with_context(|| format!("attaching a floating IP to {name}"))?;
-    report("floating ip", name, &format!("attached, {}", address.address));
+    report(
+        "floating ip",
+        name,
+        &format!("attached, {}", address.address),
+    );
     Ok(Some(address))
 }
 
@@ -544,10 +608,26 @@ mod tests {
 
     #[test]
     fn parses_ssh_sources() {
-        assert_eq!(ssh_source("0.0.0.0/0").unwrap(), json!({"cidr_block": "0.0.0.0/0"}));
-        assert_eq!(ssh_source("203.0.113.0/24").unwrap(), json!({"cidr_block": "203.0.113.0/24"}));
-        assert_eq!(ssh_source("203.0.113.7").unwrap(), json!({"address": "203.0.113.7"}));
-        for bad in ["", "example.com", "203.0.113.7/33", "203.0.113/24", "::1", "1.2.3.4/"] {
+        assert_eq!(
+            ssh_source("0.0.0.0/0").unwrap(),
+            json!({"cidr_block": "0.0.0.0/0"})
+        );
+        assert_eq!(
+            ssh_source("203.0.113.0/24").unwrap(),
+            json!({"cidr_block": "203.0.113.0/24"})
+        );
+        assert_eq!(
+            ssh_source("203.0.113.7").unwrap(),
+            json!({"address": "203.0.113.7"})
+        );
+        for bad in [
+            "",
+            "example.com",
+            "203.0.113.7/33",
+            "203.0.113/24",
+            "::1",
+            "1.2.3.4/",
+        ] {
             assert!(ssh_source(bad).is_err(), "{bad}");
         }
     }
@@ -572,7 +652,10 @@ mod tests {
     fn picks_zones() {
         let offered = profile(&["us-south-1", "us-south-2"]);
         assert_eq!(pick_zone(&offered, None).unwrap(), "us-south-1");
-        assert_eq!(pick_zone(&offered, Some(&volume("us-south-2"))).unwrap(), "us-south-2");
+        assert_eq!(
+            pick_zone(&offered, Some(&volume("us-south-2"))).unwrap(),
+            "us-south-2"
+        );
         assert!(pick_zone(&offered, Some(&volume("us-south-3"))).is_err());
         assert_eq!(pick_zone(&profile(&[]), None).unwrap(), "us-south-1");
     }

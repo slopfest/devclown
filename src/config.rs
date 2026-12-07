@@ -36,7 +36,10 @@ impl Config {
 
 /// A setting that is there and not blank.
 fn filled(setting: &Option<String>) -> Option<&str> {
-    setting.as_deref().map(str::trim).filter(|value| !value.is_empty())
+    setting
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 pub fn path() -> Result<PathBuf> {
@@ -118,7 +121,8 @@ mod tests {
 
     impl Scratch {
         fn new(test: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("devclown-test-{}-{test}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("devclown-test-{}-{test}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             Self(dir)
         }
@@ -148,7 +152,10 @@ mod tests {
         write(&scratch.file(), &saved).unwrap();
 
         let text = fs::read_to_string(scratch.file()).unwrap();
-        assert!(text.contains("ibm_cloud_api_key = \"0123abcd-not-a-real-key\"\n"), "{text}");
+        assert!(
+            text.contains("ibm_cloud_api_key = \"0123abcd-not-a-real-key\"\n"),
+            "{text}"
+        );
         assert!(text.contains("user = \"alice\"\n"), "{text}");
 
         let loaded = read(&scratch.file()).unwrap();
@@ -210,7 +217,11 @@ mod tests {
     fn reports_a_broken_file_without_quoting_it() {
         let scratch = Scratch::new("broken");
         fs::create_dir_all(scratch.file().parent().unwrap()).unwrap();
-        fs::write(scratch.file(), "user = \"alice\"\nibm_cloud_api_key = \"0123abcd-not-a-real-key\n").unwrap();
+        fs::write(
+            scratch.file(),
+            "user = \"alice\"\nibm_cloud_api_key = \"0123abcd-not-a-real-key\n",
+        )
+        .unwrap();
         let err = format!("{:#}", read(&scratch.file()).err().expect("an error"));
         assert!(err.contains("config.toml, line 2"), "{err}");
         assert!(!err.contains("0123abcd"), "{err}");

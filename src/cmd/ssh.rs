@@ -43,7 +43,12 @@ pub fn run(args: SshArgs, user: Option<&str>) -> Result<()> {
     let destination = format!("{}@{address}", owner(&name));
     // ssh takes over from here: the terminal and the exit status are its own.
     let failure = Command::new("ssh")
-        .args(ssh_args(&known_hosts()?, &instance.id, &destination, &args.args))
+        .args(ssh_args(
+            &known_hosts()?,
+            &instance.id,
+            &destination,
+            &args.args,
+        ))
         .exec();
     Err(failure).context("could not run ssh")
 }
@@ -63,7 +68,12 @@ fn known_hosts() -> Result<PathBuf> {
 /// machine as last time". It is taken on trust at first contact; the address
 /// has only just come from the API, and nothing is at hand to check a
 /// fingerprint against.
-fn ssh_args(known_hosts: &Path, instance_id: &str, destination: &str, extra: &[OsString]) -> Vec<OsString> {
+fn ssh_args(
+    known_hosts: &Path,
+    instance_id: &str,
+    destination: &str,
+    extra: &[OsString],
+) -> Vec<OsString> {
     let mut file = OsString::from("UserKnownHostsFile=\"");
     file.push(known_hosts);
     file.push("\"");

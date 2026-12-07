@@ -21,7 +21,10 @@ pub fn start(user: Option<&str>, name: &str) -> Result<()> {
     if instance.status == "stopping" {
         wait_status(&vpc, &instance.id, "stopped")?;
     }
-    if !matches!(instance.status.as_str(), "running" | "starting" | "restarting" | "pending") {
+    if !matches!(
+        instance.status.as_str(),
+        "running" | "starting" | "restarting" | "pending"
+    ) {
         vpc.instance_action(&instance.id, "start")?;
     }
     let instance = wait_status(&vpc, &instance.id, "running")?;

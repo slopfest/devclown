@@ -62,8 +62,8 @@ fn select(entries: &[Entry], arch: Arch, release: Option<u32>) -> Result<CloudIm
             // Pre-releases are listed as e.g. "45 Beta"; only plain numbers count.
             let number: u32 = e.version.parse().ok()?;
             let filename = e.link.rsplit('/').next()?;
-            let generic = filename.starts_with("Fedora-Cloud-Base-Generic-")
-                && filename.ends_with(".qcow2");
+            let generic =
+                filename.starts_with("Fedora-Cloud-Base-Generic-") && filename.ends_with(".qcow2");
             (generic && release.is_none_or(|wanted| wanted == number)).then_some((number, e))
         })
         .max_by_key(|(number, _)| *number);
@@ -80,7 +80,12 @@ fn select(entries: &[Entry], arch: Arch, release: Option<u32>) -> Result<CloudIm
             ),
         }
     };
-    let filename = entry.link.rsplit('/').next().unwrap_or_default().to_string();
+    let filename = entry
+        .link
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_string();
     let incomplete = || anyhow!("{RELEASES_URL} has no checksum or size for {filename}");
     Ok(CloudImage {
         release: number,
@@ -202,12 +207,42 @@ mod tests {
 
     fn fixture() -> Vec<Entry> {
         vec![
-            entry("44", "x86_64", "Cloud_Base", "Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2"),
-            entry("45", "x86_64", "Cloud_Base", "Fedora-Cloud-Base-AmazonEC2-45-1.4.x86_64.raw.xz"),
-            entry("45", "x86_64", "Cloud_Base", "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"),
-            entry("45", "x86_64", "Cloud_Base_UKI", "Fedora-Cloud-Base-UEFI-UKI-45-1.4.x86_64.qcow2"),
-            entry("45", "s390x", "Cloud_Base", "Fedora-Cloud-Base-Generic-45-1.4.s390x.qcow2"),
-            entry("46 Beta", "x86_64", "Cloud_Base", "Fedora-Cloud-Base-Generic-46_Beta-1.2.x86_64.qcow2"),
+            entry(
+                "44",
+                "x86_64",
+                "Cloud_Base",
+                "Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2",
+            ),
+            entry(
+                "45",
+                "x86_64",
+                "Cloud_Base",
+                "Fedora-Cloud-Base-AmazonEC2-45-1.4.x86_64.raw.xz",
+            ),
+            entry(
+                "45",
+                "x86_64",
+                "Cloud_Base",
+                "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
+            ),
+            entry(
+                "45",
+                "x86_64",
+                "Cloud_Base_UKI",
+                "Fedora-Cloud-Base-UEFI-UKI-45-1.4.x86_64.qcow2",
+            ),
+            entry(
+                "45",
+                "s390x",
+                "Cloud_Base",
+                "Fedora-Cloud-Base-Generic-45-1.4.s390x.qcow2",
+            ),
+            entry(
+                "46 Beta",
+                "x86_64",
+                "Cloud_Base",
+                "Fedora-Cloud-Base-Generic-46_Beta-1.2.x86_64.qcow2",
+            ),
         ]
     }
 
@@ -215,7 +250,10 @@ mod tests {
     fn picks_newest_stable_release() {
         let image = select(&fixture(), Arch::X86_64, None).unwrap();
         assert_eq!(image.release, 45);
-        assert_eq!(image.filename, "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2");
+        assert_eq!(
+            image.filename,
+            "Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
+        );
         assert_eq!(image.sha256, "abcdef");
         assert_eq!(image.size, 606732288);
     }
@@ -223,7 +261,10 @@ mod tests {
     #[test]
     fn picks_requested_release() {
         let image = select(&fixture(), Arch::X86_64, Some(44)).unwrap();
-        assert_eq!(image.filename, "Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2");
+        assert_eq!(
+            image.filename,
+            "Fedora-Cloud-Base-Generic-44-1.7.x86_64.qcow2"
+        );
         assert!(select(&fixture(), Arch::X86_64, Some(46)).is_err());
         assert!(select(&fixture(), Arch::X86_64, Some(12)).is_err());
     }
@@ -234,6 +275,10 @@ mod tests {
         let entries: Vec<Entry> = serde_json::from_str(json).unwrap();
         let image = select(&entries, Arch::X86_64, None).unwrap();
         assert_eq!(image.release, 45);
-        assert!(image.url.ends_with("/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"));
+        assert!(
+            image
+                .url
+                .ends_with("/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2")
+        );
     }
 }

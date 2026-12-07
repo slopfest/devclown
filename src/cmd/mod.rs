@@ -21,10 +21,49 @@ pub mod ssh;
 /// Accounts and groups a Fedora Cloud image comes with, and `mock`, which the
 /// packages bring: an account of the same name cannot be created on the box.
 const TAKEN: &[&str] = &[
-    "root", "bin", "daemon", "adm", "lp", "sync", "shutdown", "halt", "mail", "operator", "games",
-    "ftp", "nobody", "dbus", "tss", "unbound", "sssd", "dhcpcd", "sshd", "chrony", "sys", "tty",
-    "disk", "mem", "kmem", "wheel", "cdrom", "man", "dialout", "floppy", "utmp", "tape", "kvm",
-    "video", "lock", "audio", "users", "clock", "input", "render", "sgx", "empower", "printadmin",
+    "root",
+    "bin",
+    "daemon",
+    "adm",
+    "lp",
+    "sync",
+    "shutdown",
+    "halt",
+    "mail",
+    "operator",
+    "games",
+    "ftp",
+    "nobody",
+    "dbus",
+    "tss",
+    "unbound",
+    "sssd",
+    "dhcpcd",
+    "sshd",
+    "chrony",
+    "sys",
+    "tty",
+    "disk",
+    "mem",
+    "kmem",
+    "wheel",
+    "cdrom",
+    "man",
+    "dialout",
+    "floppy",
+    "utmp",
+    "tape",
+    "kvm",
+    "video",
+    "lock",
+    "audio",
+    "users",
+    "clock",
+    "input",
+    "render",
+    "sgx",
+    "empower",
+    "printadmin",
     "mock",
 ];
 
@@ -87,7 +126,10 @@ pub fn box_name(user: Option<&str>, given: Option<&str>) -> Result<String> {
     };
     validate_name(&name)?;
     if let Some(why) = unusable(owner(&name)) {
-        bail!("{name:?} is not a usable name for a box: its user, {:?}, {why}", owner(&name));
+        bail!(
+            "{name:?} is not a usable name for a box: its user, {:?}, {why}",
+            owner(&name)
+        );
     }
     Ok(name)
 }
@@ -160,7 +202,10 @@ pub fn wait_status(vpc: &Vpc, id: &str, wanted: &str) -> Result<Instance> {
             // after a start request it may still show the previous stop and
             // whatever caused that, so stopped only counts after a while.
             let gave_up = instance.status == "stopped"
-                && instance.status_reasons.iter().any(|r| r.code.starts_with("cannot_start"))
+                && instance
+                    .status_reasons
+                    .iter()
+                    .any(|r| r.code.starts_with("cannot_start"))
                 && began.elapsed() > Duration::from_secs(30);
             let stuck = instance.status == "failed" || gave_up;
             if stuck {
@@ -186,7 +231,10 @@ pub fn name_scratch_disks(vpc: &Vpc, instance: &Instance) -> Result<()> {
             false => format!("{}-scratch", instance.name),
         };
         if disk.name != wanted {
-            vpc.rename(&format!("instances/{}/disks/{}", instance.id, disk.id), &wanted)?;
+            vpc.rename(
+                &format!("instances/{}/disks/{}", instance.id, disk.id),
+                &wanted,
+            )?;
         }
     }
     Ok(())
@@ -215,7 +263,16 @@ mod tests {
         assert_eq!(user_name(Some("svc-build_2")).unwrap(), "svcbuild2");
         assert!(user_name(Some(&"a".repeat(32))).is_ok());
         let too_long = "a".repeat(33);
-        for bad in ["", "...", "---", "9lives", "root", "Wheel", "mock", too_long.as_str()] {
+        for bad in [
+            "",
+            "...",
+            "---",
+            "9lives",
+            "root",
+            "Wheel",
+            "mock",
+            too_long.as_str(),
+        ] {
             assert!(user_name(Some(bad)).is_err(), "{bad}");
         }
     }
@@ -223,8 +280,14 @@ mod tests {
     #[test]
     fn names_boxes_after_their_user() {
         assert_eq!(box_name(Some("alice"), None).unwrap(), "devclown-alice");
-        assert_eq!(box_name(Some("alice"), Some("build")).unwrap(), "devclown-alice-build");
-        assert_eq!(box_name(Some("alice"), Some("9lives")).unwrap(), "devclown-alice-9lives");
+        assert_eq!(
+            box_name(Some("alice"), Some("build")).unwrap(),
+            "devclown-alice-build"
+        );
+        assert_eq!(
+            box_name(Some("alice"), Some("9lives")).unwrap(),
+            "devclown-alice-9lives"
+        );
 
         for bad in ["", "Build", "a_b", "a.b", "x-"] {
             assert!(box_name(Some("alice"), Some(bad)).is_err(), "{bad}");
@@ -244,10 +307,19 @@ mod tests {
                 "devclown-bob-build"
             );
         }
-        assert_eq!(box_name(Some("alice"), Some("devclown-alice")).unwrap(), "devclown-alice");
+        assert_eq!(
+            box_name(Some("alice"), Some("devclown-alice")).unwrap(),
+            "devclown-alice"
+        );
 
         // The user in a full name still has to do as a login.
-        for bad in ["devclown-", "devclown--x", "devclown-Bob", "devclown-9lives", "devclown-root-x"] {
+        for bad in [
+            "devclown-",
+            "devclown--x",
+            "devclown-Bob",
+            "devclown-9lives",
+            "devclown-root-x",
+        ] {
             assert!(box_name(Some("alice"), Some(bad)).is_err(), "{bad}");
         }
     }
@@ -269,7 +341,16 @@ mod tests {
         }
         assert!(validate_name(&"a".repeat(53)).is_ok());
         let too_long = "a".repeat(54);
-        for bad in ["", "Box", "9lives", "-x", "x-", "a_b", "a.b", too_long.as_str()] {
+        for bad in [
+            "",
+            "Box",
+            "9lives",
+            "-x",
+            "x-",
+            "a_b",
+            "a.b",
+            too_long.as_str(),
+        ] {
             assert!(validate_name(bad).is_err(), "{bad}");
         }
     }

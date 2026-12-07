@@ -250,8 +250,14 @@ mod tests {
 
     #[test]
     fn describes_vpc_errors() {
-        let body = r#"{"errors":[{"code":"not_found","message":"Instance not found"}],"trace":"x"}"#;
-        let err = ApiError::new(&Method::GET, "https://h/v1/instances/x?version=1", 404, body);
+        let body =
+            r#"{"errors":[{"code":"not_found","message":"Instance not found"}],"trace":"x"}"#;
+        let err = ApiError::new(
+            &Method::GET,
+            "https://h/v1/instances/x?version=1",
+            404,
+            body,
+        );
         assert_eq!(err.code, "not_found");
         assert_eq!(
             err.to_string(),
@@ -261,19 +267,24 @@ mod tests {
 
     #[test]
     fn describes_other_error_shapes() {
-        let rc = r#"{"message":"Not authorized","status_code":403,"error_code":"RC-IamErrorResponse"}"#;
+        let rc =
+            r#"{"message":"Not authorized","status_code":403,"error_code":"RC-IamErrorResponse"}"#;
         assert_eq!(
             describe(rc),
             ("RC-IamErrorResponse".into(), "Not authorized".into())
         );
-        let iam = r#"{"errorCode":"BXNIM0415E","errorMessage":"Provided API key could not be found."}"#;
+        let iam =
+            r#"{"errorCode":"BXNIM0415E","errorMessage":"Provided API key could not be found."}"#;
         assert_eq!(describe(iam).0, "BXNIM0415E");
         let cos = "<?xml version=\"1.0\"?><Error><Code>BucketAlreadyOwnedByYou</Code><Message>yours</Message></Error>";
         assert_eq!(
             describe(cos),
             ("BucketAlreadyOwnedByYou".into(), "yours".into())
         );
-        assert_eq!(describe("  gateway timeout "), (String::new(), "gateway timeout".into()));
+        assert_eq!(
+            describe("  gateway timeout "),
+            (String::new(), "gateway timeout".into())
+        );
     }
 
     #[test]

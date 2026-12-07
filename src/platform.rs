@@ -69,7 +69,11 @@ pub fn resource_group(api: &Api, dry_run: bool) -> Result<Option<Named>> {
 }
 
 fn choose_group(groups: &[Group]) -> Option<&Group> {
-    let active = || groups.iter().filter(|g| g.state.eq_ignore_ascii_case("active"));
+    let active = || {
+        groups
+            .iter()
+            .filter(|g| g.state.eq_ignore_ascii_case("active"))
+    };
     active()
         .find(|g| g.name == PREFIX)
         .or_else(|| active().find(|g| g.default))
@@ -140,15 +144,21 @@ pub fn ensure_image_policy(api: &Api, cos_guid: &str) -> Result<bool> {
         ("state", "active"),
     ];
     let body = api.get(POLICIES_URL, &query)?;
-    let covered = body["policies"]
-        .as_array()
-        .is_some_and(|policies| policies.iter().any(|p| policy_covers(p, &account, cos_guid)));
+    let covered = body["policies"].as_array().is_some_and(|policies| {
+        policies
+            .iter()
+            .any(|p| policy_covers(p, &account, cos_guid))
+    });
     if covered {
         report("authorization", "image service -> object storage", "exists");
         return Ok(false);
     }
 
-    let subject = [("accountId", account.as_str()), ("serviceName", "is"), ("resourceType", "image")];
+    let subject = [
+        ("accountId", account.as_str()),
+        ("serviceName", "is"),
+        ("resourceType", "image"),
+    ];
     let resource = [
         ("accountId", account.as_str()),
         ("serviceName", "cloud-object-storage"),
@@ -168,7 +178,11 @@ pub fn ensure_image_policy(api: &Api, cos_guid: &str) -> Result<bool> {
     });
     match api.post(POLICIES_URL, &[], &policy) {
         Ok(_) => {
-            report("authorization", "image service -> object storage", "created");
+            report(
+                "authorization",
+                "image service -> object storage",
+                "created",
+            );
             Ok(true)
         }
         // Someone got there first (or the listing above was paged).
@@ -195,11 +209,18 @@ fn policy_covers(policy: &Value, account: &str, cos_guid: &str) -> bool {
     };
 
     let grants_read = policy["roles"].as_array().is_some_and(|roles| {
-        roles.iter().filter_map(|r| r["role_id"].as_str()).any(|id| {
-            [":serviceRole:Reader", ":serviceRole:Writer", ":serviceRole:Manager"]
+        roles
+            .iter()
+            .filter_map(|r| r["role_id"].as_str())
+            .any(|id| {
+                [
+                    ":serviceRole:Reader",
+                    ":serviceRole:Writer",
+                    ":serviceRole:Manager",
+                ]
                 .iter()
                 .any(|role| id.ends_with(role))
-        })
+            })
     });
     let from_images = any("subjects", &|a| {
         a.get("serviceName") == Some(&"is")
@@ -213,7 +234,8 @@ fn policy_covers(policy: &Value, account: &str, cos_guid: &str) -> bool {
             .all(|k| ["accountId", "serviceName", "serviceInstance"].contains(k));
         a.get("serviceName") == Some(&"cloud-object-storage")
             && scoped
-            && a.get("serviceInstance").is_none_or(|guid| *guid == cos_guid)
+            && a.get("serviceInstance")
+                .is_none_or(|guid| *guid == cos_guid)
     });
     grants_read && from_images && to_storage
 }
@@ -233,13 +255,22 @@ mod tests {
 
     #[test]
     fn prefers_own_group_then_default() {
-        let groups = [group("power", false, "ACTIVE"), group("Default", true, "ACTIVE")];
+        let groups = [
+            group("power", false, "ACTIVE"),
+            group("Default", true, "ACTIVE"),
+        ];
         assert_eq!(choose_group(&groups).unwrap().name, "Default");
 
-        let groups = [group("Default", true, "ACTIVE"), group(PREFIX, false, "ACTIVE")];
+        let groups = [
+            group("Default", true, "ACTIVE"),
+            group(PREFIX, false, "ACTIVE"),
+        ];
         assert_eq!(choose_group(&groups).unwrap().name, PREFIX);
 
-        let groups = [group("power", false, "ACTIVE"), group("Default", true, "SUSPENDED")];
+        let groups = [
+            group("power", false, "ACTIVE"),
+            group("Default", true, "SUSPENDED"),
+        ];
         assert!(choose_group(&groups).is_none());
         assert!(choose_group(&[]).is_none());
     }
@@ -275,27 +306,54 @@ mod tests {
     #[test]
     fn recognises_covering_policies() {
         // account-wide, as the console creates it
-        assert!(policy_covers(&policy("Reader", images(), storage(None)), "acct", "guid-1"));
+        assert!(policy_covers(
+            &policy("Reader", images(), storage(None)),
+            "acct",
+            "guid-1"
+        ));
         // scoped to this instance
-        assert!(policy_covers(&policy("Writer", images(), storage(Some("guid-1"))), "acct", "guid-1"));
+        assert!(policy_covers(
+            &policy("Writer", images(), storage(Some("guid-1"))),
+            "acct",
+            "guid-1"
+        ));
     }
 
     #[test]
     fn rejects_policies_that_do_not_cover() {
         // another instance
-        assert!(!policy_covers(&policy("Reader", images(), storage(Some("guid-2"))), "acct", "guid-1"));
+        assert!(!policy_covers(
+            &policy("Reader", images(), storage(Some("guid-2"))),
+            "acct",
+            "guid-1"
+        ));
         // a role that cannot read objects
-        assert!(!policy_covers(&policy("Viewer", images(), storage(None)), "acct", "guid-1"));
+        assert!(!policy_covers(
+            &policy("Viewer", images(), storage(None)),
+            "acct",
+            "guid-1"
+        ));
         // another source service
         let flow_logs = json!([
             {"name": "accountId", "value": "acct"},
             {"name": "serviceName", "value": "is"},
             {"name": "resourceType", "value": "flow-log-collector"},
         ]);
-        assert!(!policy_covers(&policy("Reader", flow_logs, storage(None)), "acct", "guid-1"));
+        assert!(!policy_covers(
+            &policy("Reader", flow_logs, storage(None)),
+            "acct",
+            "guid-1"
+        ));
         // narrowed to a single bucket
         let mut bucket = storage(Some("guid-1"));
-        bucket.as_array_mut().unwrap().push(json!({"name": "resource", "value": "other-bucket"}));
-        assert!(!policy_covers(&policy("Reader", images(), bucket), "acct", "guid-1"));
+        bucket
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "resource", "value": "other-bucket"}));
+        assert!(!policy_covers(
+            &policy("Reader", images(), bucket),
+            "acct",
+            "guid-1"
+        ));
     }
 }
