@@ -52,6 +52,9 @@ whose token it borrows. No CLI plugins are needed.
 stored as it is, in a file only you can read. Both are fallbacks:
 `IBMCLOUD_API_KEY` and `--user` come first when given.
 
+The account owner can create API keys from https://cloud.ibm.com/iam/apikeys or
+via the CLI with `ibmcloud iam api-key-create`.
+
 ## What gets created
 
 Everything lives in `us-south`, in the resource group named `devclown` if
