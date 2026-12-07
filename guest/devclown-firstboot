@@ -90,6 +90,7 @@ dnf -y upgrade --refresh
 dnf -y install \
     below \
     bpftrace \
+    ccache \
     centos-packager \
     drgn \
     fedora-packager \
@@ -124,6 +125,28 @@ while read -r template; do
     cat "$edited" >"/etc/mock/templates/$template"
 done < <(cut -d' ' -f1 /etc/devclown/mock-mirrors | sort -u)
 rm -f "$edited"
+
+# ccache for mock's builds, in the chroots whose repositories have it:
+# Fedora's, and those that take in EPEL, Hyperscale's among them. CentOS
+# Stream on its own does not, and mock fails a build whose chroot it cannot
+# install ccache into, so this is not for site-defaults.cfg. The cache is
+# under /var/cache/mock, on the scratch disk when there is one, as is the one
+# for builds outside mock, in ~/.cache/ccache.
+for template in /etc/mock/templates/{fedora-branched,fedora-rawhide,epel-*}.tpl; do
+    [ -f "$template" ] || continue
+    grep -q ccache_enable "$template" ||
+        printf "\nconfig_opts['plugin_conf']['ccache_enable'] = True\n" >>"$template"
+done
+
+# More room than the defaults, 4G in mock and 5 GiB outside it. In mock the
+# size, unlike the plugin, does no harm where there is no ccache, so it is
+# set for every chroot; each has a cache of its own, of up to this much.
+# /etc/ccache.conf is what ccache goes by until its user says otherwise.
+ccache_size=25G
+grep -q max_cache_size /etc/mock/site-defaults.cfg ||
+    printf "\nconfig_opts['plugin_conf']['ccache_opts']['max_cache_size'] = '%s'\n" \
+        "$ccache_size" >>/etc/mock/site-defaults.cfg
+echo "max_size = $ccache_size" >/etc/ccache.conf
 
 # Last, from Anthropic's repository (/etc/yum.repos.d/claude-code.repo): if
 # that is unreachable, everything from Fedora is already in place.

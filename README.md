@@ -115,6 +115,12 @@ cloud-init (see `guest/`) does the following on first boot:
   to fixed mirrors too, by replacing the metalinks in `/etc/mock/templates/`
   with base URLs (the edited templates no longer follow updates of the
   packages they come from)
+- installs `ccache`, which Fedora puts in front of the compilers in login
+  shells, and turns on mock's ccache plugin for the Fedora and EPEL chroots,
+  Hyperscale's included (CentOS Stream on its own has no ccache to install).
+  Both caches are on the instance storage, `/home/USER/.cache/ccache` and
+  `/var/cache/mock/CHROOT/ccache`, and may grow to 25G, mock's for each
+  chroot
 - reboots
 
 All of these filesystems are mounted with `compress=zstd:1`.
