@@ -5,15 +5,15 @@
 use anyhow::Result;
 
 use super::new::ssh_line;
-use super::{box_name, find_box, name_scratch_disks, wait_status};
+use super::{find_box, name_scratch_disks, wait_status};
 use crate::api::Api;
 use crate::vpc::Vpc;
 
-pub fn start(user: Option<&str>, name: &str) -> Result<()> {
-    let name = &box_name(user, Some(name))?;
+pub fn start(user: Option<&str>, name: Option<&str>) -> Result<()> {
     let api = Api::new()?;
     let vpc = Vpc::new(&api);
-    let instance = find_box(&vpc, name)?;
+    let instance = find_box(&vpc, user, name)?;
+    let name = &instance.name;
 
     // An instance that is already starting or running needs no action, and
     // asking for one anyway is an error as far as the API is concerned. So
@@ -33,11 +33,11 @@ pub fn start(user: Option<&str>, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn stop(user: Option<&str>, name: &str) -> Result<()> {
-    let name = &box_name(user, Some(name))?;
+pub fn stop(user: Option<&str>, name: Option<&str>) -> Result<()> {
     let api = Api::new()?;
     let vpc = Vpc::new(&api);
-    let instance = find_box(&vpc, name)?;
+    let instance = find_box(&vpc, user, name)?;
+    let name = &instance.name;
 
     if instance.status == "stopped" {
         println!("{name} is already stopped");

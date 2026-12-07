@@ -12,9 +12,9 @@ devclown config           set up the API key and other settings
 devclown new [NAME]       create a box
 devclown list             list everyone's boxes and their addresses
 devclown ssh [NAME]       log in to a box, or run a command on it
-devclown stop NAME        stop a box; it keeps its disks and address
-devclown start NAME       start it again
-devclown destroy NAME     delete a box, keeping its data volume
+devclown stop [NAME]      stop a box; it keeps its disks and address
+devclown start [NAME]     start it again
+devclown destroy [NAME]   delete a box, keeping its data volume
 ```
 
 This tool is meant for a single user or a small team. An account is shared and

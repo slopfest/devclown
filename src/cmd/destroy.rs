@@ -12,15 +12,16 @@ use std::time::Duration;
 use anyhow::{Result, bail};
 use clap::Args;
 
-use super::{box_name, ensure_ours, owner};
+use super::{look_up, owner};
 use crate::PREFIX;
 use crate::api::{Api, retry_while_settling, wait_for};
 use crate::vpc::Vpc;
 
 #[derive(Args)]
 pub struct DestroyArgs {
-    /// Name of the box, with or without the leading devclown-USER-
-    name: String,
+    /// Name of the box; the leading devclown- or devclown-USER- can be left out
+    /// [default: your only box, else devclown-USER]
+    name: Option<String>,
 
     /// Also delete the data volume, and with it the home directory
     #[arg(long)]
@@ -32,15 +33,11 @@ pub struct DestroyArgs {
 }
 
 pub fn run(args: DestroyArgs, user: Option<&str>) -> Result<()> {
-    let name = box_name(user, Some(&args.name))?;
-    let name = name.as_str();
     let api = Api::new()?;
     let vpc = Vpc::new(&api);
 
-    let instance = vpc.instances()?.into_iter().find(|i| i.name == name);
-    if let Some(instance) = &instance {
-        ensure_ours(instance)?;
-    }
+    let (name, instance) = look_up(&vpc, user, args.name.as_deref())?;
+    let name = name.as_str();
     let vni = instance.as_ref().and_then(|i| i.vni().ok());
     let boot = instance.as_ref().and_then(|i| i.boot_volume());
 

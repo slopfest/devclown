@@ -10,14 +10,15 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use clap::Args;
 
-use super::{address_of, box_name, find_box, owner};
+use super::{address_of, find_box, owner};
 use crate::api::Api;
 use crate::paths;
 use crate::vpc::Vpc;
 
 #[derive(Args)]
 pub struct SshArgs {
-    /// Name of the box, with or without the leading devclown-USER- [default: devclown-USER]
+    /// Name of the box; the leading devclown- or devclown-USER- can be left out
+    /// [default: your only box, else devclown-USER]
     name: Option<String>,
 
     /// A command to run on the box instead of a shell, or more options for ssh
@@ -26,10 +27,10 @@ pub struct SshArgs {
 }
 
 pub fn run(args: SshArgs, user: Option<&str>) -> Result<()> {
-    let name = box_name(user, args.name.as_deref())?;
     let api = Api::new()?;
     let vpc = Vpc::new(&api);
-    let instance = find_box(&vpc, &name)?;
+    let instance = find_box(&vpc, user, args.name.as_deref())?;
+    let name = &instance.name;
     if instance.status != "running" {
         bail!(
             "{name} is {}, not running; bring it up with: devclown start {name}",
@@ -40,7 +41,7 @@ pub fn run(args: SshArgs, user: Option<&str>) -> Result<()> {
         bail!("{name} has no floating IP; `devclown new {name}` attaches one");
     };
 
-    let destination = format!("{}@{address}", owner(&name));
+    let destination = format!("{}@{address}", owner(name));
     // ssh takes over from here: the terminal and the exit status are its own.
     let failure = Command::new("ssh")
         .args(ssh_args(

@@ -52,13 +52,15 @@ enum Command {
     Ssh(cmd::ssh::SshArgs),
     /// Start a stopped dev box
     Start {
-        /// Name of the box, with or without the leading devclown-USER-
-        name: String,
+        /// Name of the box; the leading devclown- or devclown-USER- can be left out
+        /// [default: your only box, else devclown-USER]
+        name: Option<String>,
     },
     /// Stop a dev box; it keeps its disks and address
     Stop {
-        /// Name of the box, with or without the leading devclown-USER-
-        name: String,
+        /// Name of the box; the leading devclown- or devclown-USER- can be left out
+        /// [default: your only box, else devclown-USER]
+        name: Option<String>,
     },
     /// Delete a dev box, keeping its data volume unless told otherwise
     Destroy(cmd::destroy::DestroyArgs),
@@ -88,8 +90,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::New(args) => cmd::new::run(args, user),
         Command::List => cmd::list::run(),
         Command::Ssh(args) => cmd::ssh::run(args, user),
-        Command::Start { name } => cmd::power::start(user, &name),
-        Command::Stop { name } => cmd::power::stop(user, &name),
+        Command::Start { name } => cmd::power::start(user, name.as_deref()),
+        Command::Stop { name } => cmd::power::stop(user, name.as_deref()),
         Command::Destroy(args) => cmd::destroy::run(args, user),
     }
 }
