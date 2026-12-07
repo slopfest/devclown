@@ -203,6 +203,12 @@ struct NetworkAttachment {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+struct VolumeAttachment {
+    /// Not there yet in what creating an instance answers with.
+    volume: Option<Named>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Instance {
     pub id: String,
     pub name: String,
@@ -216,9 +222,16 @@ pub struct Instance {
     #[serde(default)]
     pub disks: Vec<Named>,
     primary_network_attachment: Option<NetworkAttachment>,
+    boot_volume_attachment: Option<VolumeAttachment>,
 }
 
 impl Instance {
+    /// The volume the instance boots from, which is deleted along with it.
+    pub fn boot_volume(&self) -> Option<&str> {
+        let volume = self.boot_volume_attachment.as_ref()?.volume.as_ref()?;
+        Some(volume.id.as_str())
+    }
+
     /// The virtual network interface that floating IPs attach to.
     pub fn vni(&self) -> Result<&str> {
         match &self.primary_network_attachment {
@@ -476,6 +489,12 @@ impl<'a> Vpc<'a> {
         Ok(())
     }
 
+    /// A virtual network interface, such as the one an instance is created
+    /// with; `None` once it is gone.
+    pub fn virtual_network_interface(&self, id: &str) -> Result<Option<Named>> {
+        self.find(&format!("virtual_network_interfaces/{id}"))
+    }
+
     pub fn floating_ips(&self) -> Result<Vec<FloatingIp>> {
         self.list("floating_ips", "floating_ips")
     }
@@ -543,6 +562,50 @@ mod tests {
         .unwrap();
         assert_eq!(profile.arch(), Some("amd64"));
         assert!(profile.instance_disks().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reads_what_goes_with_an_instance() {
+        let instance: Instance = serde_json::from_value(json!({
+            "id": "0717_0123abcd", "name": "devclown-alice", "status": "running",
+            "zone": {"name": "us-south-1"}, "profile": {"name": "hx4da-16x64"},
+            "vpc": {"id": "r006-n", "name": "devclown"},
+            "primary_network_attachment": {
+                "id": "0717-a", "name": "eth0",
+                "virtual_network_interface": {"id": "0717-vni", "name": "devclown-alice"},
+            },
+            "boot_volume_attachment": {
+                "id": "0717-b", "name": "devclown-alice-boot",
+                "volume": {"id": "r006-boot", "name": "devclown-alice-boot"},
+            },
+        }))
+        .unwrap();
+        assert_eq!(instance.vni().unwrap(), "0717-vni");
+        assert_eq!(instance.boot_volume(), Some("r006-boot"));
+
+        // As creating an instance answers: the boot volume is still to come.
+        let fresh: Instance = serde_json::from_value(json!({
+            "id": "0717_1", "name": "devclown-bob", "status": "pending",
+            "zone": {"name": "us-south-1"}, "profile": {"name": "hx4da-16x64"},
+            "vpc": {"id": "r006-n", "name": "devclown"},
+            "primary_network_attachment": {
+                "id": "0717-a", "name": "eth0",
+                "virtual_network_interface": {"id": "0717-vni", "name": "devclown-bob"},
+            },
+            "boot_volume_attachment": {"id": "0717-b", "name": "devclown-bob-boot"},
+        }))
+        .unwrap();
+        assert_eq!(fresh.vni().unwrap(), "0717-vni");
+        assert_eq!(fresh.boot_volume(), None);
+
+        let bare: Instance = serde_json::from_value(json!({
+            "id": "0717_2", "name": "devclown-bob", "status": "pending",
+            "zone": {"name": "us-south-1"}, "profile": {"name": "hx4da-16x64"},
+            "vpc": {"id": "r006-n", "name": "devclown"},
+        }))
+        .unwrap();
+        assert!(bare.vni().is_err());
+        assert_eq!(bare.boot_volume(), None);
     }
 
     #[test]

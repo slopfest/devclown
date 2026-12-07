@@ -42,6 +42,7 @@ pub fn run(args: DestroyArgs, user: Option<&str>) -> Result<()> {
         ensure_ours(instance)?;
     }
     let vni = instance.as_ref().and_then(|i| i.vni().ok());
+    let boot = instance.as_ref().and_then(|i| i.boot_volume());
 
     // Floating IPs attached to the box, or reserved under its name and
     // attached to nothing.
@@ -123,6 +124,27 @@ pub fn run(args: DestroyArgs, user: Option<&str>) -> Result<()> {
         retry_while_settling(|| vpc.delete_floating_ip(&ip.id))?;
         println!("released floating IP {}", ip.address);
     }
+    if vni.is_some() || boot.is_some() {
+        // IBM Cloud deletes these along with the instance, but a little
+        // after it, and until then their names are taken: a `devclown new`
+        // of the same box would trip over them.
+        wait_for(
+            "waiting for the network interface and boot volume to be deleted",
+            Duration::from_secs(5 * 60),
+            Duration::from_secs(3),
+            || {
+                let interface = match vni {
+                    Some(id) => vpc.virtual_network_interface(id)?.is_some(),
+                    None => false,
+                };
+                let volume = match boot {
+                    Some(id) => vpc.volume(id)?.is_some(),
+                    None => false,
+                };
+                Ok((!interface && !volume).then_some(()))
+            },
+        )?;
+    }
     if let Some(group) = &firewall {
         // The group stays in use until the box's network interface is gone.
         retry_while_settling(|| vpc.delete_security_group(&group.id))?;
@@ -141,6 +163,13 @@ pub fn run(args: DestroyArgs, user: Option<&str>) -> Result<()> {
             },
         )?;
         retry_while_settling(|| vpc.delete_volume(&volume.id))?;
+        // A deleted volume stays around for a moment, name and all.
+        wait_for(
+            "waiting for the data volume to be deleted",
+            Duration::from_secs(5 * 60),
+            Duration::from_secs(3),
+            || Ok(vpc.volume(&volume.id)?.is_none().then_some(())),
+        )?;
         println!("deleted data volume {data_name}");
     }
     Ok(())
