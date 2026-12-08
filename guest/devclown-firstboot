@@ -66,12 +66,16 @@ mount "$home"
 restorecon "$home"
 restorecon -R "$home/.ssh"
 if [ "$SCRATCH_DISKS" -gt 0 ]; then
-    install -d -m 0700 -o "$DEV_USER" -g "$group" "$home/.cache"
+    # ~/.cache is on the scratch disk and goes with it. mkosi's cache is to
+    # be kept, and mkosi moves what it builds out of it with a rename, which
+    # only works within one mount: so it is a directory in the home, and
+    # devclown-storage links ~/.cache/mkosi to it.
+    install -d -m 0700 -o "$DEV_USER" -g "$group" "$home/.cache" "$home/.mkosi-cache"
     mkdir -p /var/lib/mock
     mount /var/cache
     mount /var/lib/mock
     mount "$home/.cache"
-    restorecon /var/cache /var/lib/mock "$home/.cache"
+    restorecon /var/cache /var/lib/mock "$home/.cache" "$home/.mkosi-cache"
 fi
 
 # --- packages ---------------------------------------------------------------
@@ -96,6 +100,8 @@ dnf -y install \
     fedora-packager \
     gh \
     glab \
+    kiwi-cli \
+    mkosi \
     mock-centos-sig-configs \
     go2rpm \
     pyp2spec \
@@ -106,6 +112,16 @@ dnf -y install \
 dnf -y swap nano-default-editor vim-default-editor
 dnf -y builddep systemd
 usermod -aG mock "$DEV_USER"
+
+as_user() { runuser -u "$DEV_USER" -- env HOME="$home" "$@"; }
+
+as_user mkdir -p "$home/.local/bin" "$home/src"
+for repo in mkosi systemd; do
+    [ -e "$home/src/$repo" ] ||
+        as_user git clone "https://github.com/systemd/$repo.git" "$home/src/$repo"
+done
+as_user ln -sfn "$home/src/mkosi/bin/mkosi" "$home/.local/bin/mkosi"
+as_user "$home/src/mkosi/bin/mkosi" -C "$home/src/systemd" genkey
 
 # mock builds its chroots from the repositories written into its templates,
 # not from the system's, and those ask MirrorManager as well.

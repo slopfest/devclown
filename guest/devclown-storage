@@ -158,6 +158,11 @@ setup_scratch() {
     set_attrs "$MNT/var-cache" /var/cache root:root 0755
     set_attrs "$MNT/mock" /var/lib/mock root:mock 0775
     set_attrs "$MNT/home-cache" "$home/.cache" "$DEV_USER:" 0700
+    # mkosi moves what it builds out of its cache with a rename, which only
+    # works within one mount: its cache is a directory in the home, made by
+    # devclown-firstboot, and this is the way to it.
+    ln -s "$home/.mkosi-cache" "$MNT/home-cache/mkosi" || log "could not link mkosi's cache"
+    chown -h "$DEV_USER:" "$MNT/home-cache/mkosi" 2>/dev/null || true
     # rpm owns /var/cache/mock; put it back when the cache comes back empty.
     if getent group mock >/dev/null; then
         mkdir "$MNT/var-cache/mock"

@@ -105,6 +105,10 @@ cloud-init (see `guest/`) does the following on first boot:
 - formats the data volume as btrfs and mounts it on `/home/USER`
 - formats the instance storage as btrfs, with subvolumes mounted on
   `/var/cache`, `/home/USER/.cache` and `/var/lib/mock`
+- with instance storage, links `/home/USER/.cache/mkosi` to
+  `/home/USER/.mkosi-cache` on the data volume, so that mkosi's cache is kept
+  on the same mount as the home and what it builds moves into place with a
+  rename instead of a copy
 - pins dnf to one Fedora mirror (`/etc/dnf/repos.override.d/`), as the ones
   MirrorManager picks for IBM Cloud are poor
 - upgrades all packages, installs `fedora-packager`, `centos-packager`,
