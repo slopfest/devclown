@@ -35,7 +35,7 @@ impl Arch {
 
     pub fn default_profile(self) -> &'static str {
         match self {
-            Arch::X86_64 => "hx4da-16x64",
+            Arch::X86_64 => "bx4d-16x64",
         }
     }
 }

@@ -634,7 +634,7 @@ mod tests {
 
     fn profile(zones: &[&str]) -> Profile {
         serde_json::from_value(json!({
-            "name": "hx4da-16x64",
+            "name": "bx4d-16x64",
             "zones": zones.iter().map(|z| json!({"name": z})).collect::<Vec<_>>(),
         }))
         .unwrap()
