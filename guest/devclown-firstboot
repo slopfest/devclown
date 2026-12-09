@@ -116,6 +116,11 @@ usermod -aG mock "$DEV_USER"
 as_user() { runuser -u "$DEV_USER" -- env HOME="$home" "$@"; }
 
 as_user mkdir -p "$home/.local/bin" "$home/src"
+as_user git clone https://github.com/slopfest/review-prompts.git \
+    "$home/src/review-prompts"
+for project in rpm systemd; do
+  as_user "$home/src/review-prompts/setup.sh" claude $project
+done
 for repo in mkosi systemd; do
     [ -e "$home/src/$repo" ] ||
         as_user git clone "https://github.com/systemd/$repo.git" "$home/src/$repo"
