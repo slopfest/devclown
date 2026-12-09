@@ -116,7 +116,7 @@ fn import(
         report("image file", &source.filename, "uploaded");
     }
 
-    let new_policy = platform::ensure_image_policy(api, &storage.guid)?;
+    let new_policy = platform::ensure_image_policy(api, &storage)?;
     let href = format!("cos://{REGION}/{bucket}/{}", source.filename);
 
     // A brand new authorization can take a little while to be honoured, so

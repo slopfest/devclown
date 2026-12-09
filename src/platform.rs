@@ -85,6 +85,9 @@ pub struct CosInstance {
     name: String,
     #[serde(default)]
     state: String,
+    /// The resource group it is in.
+    #[serde(default)]
+    resource_group_id: String,
 }
 
 fn cos_instances(api: &Api) -> Result<Vec<CosInstance>> {
@@ -135,8 +138,9 @@ pub fn ensure_cos_instance(api: &Api, group: &str) -> Result<CosInstance> {
 }
 
 /// Makes sure the VPC image service may read from the object storage
-/// instance `cos_guid`. Returns whether a new authorization was created.
-pub fn ensure_image_policy(api: &Api, cos_guid: &str) -> Result<bool> {
+/// instance `storage`. Returns whether a new authorization was created.
+pub fn ensure_image_policy(api: &Api, storage: &CosInstance) -> Result<bool> {
+    let cos_guid = storage.guid.as_str();
     let account = api.account_id()?;
     let query = [
         ("account_id", account.as_str()),
@@ -147,7 +151,7 @@ pub fn ensure_image_policy(api: &Api, cos_guid: &str) -> Result<bool> {
     let covered = body["policies"].as_array().is_some_and(|policies| {
         policies
             .iter()
-            .any(|p| policy_covers(p, &account, cos_guid))
+            .any(|p| policy_covers(p, &account, cos_guid, &storage.resource_group_id))
     });
     if covered {
         report("authorization", "image service -> object storage", "exists");
@@ -192,8 +196,11 @@ pub fn ensure_image_policy(api: &Api, cos_guid: &str) -> Result<bool> {
 }
 
 /// Whether `policy` already lets every VPC image in `account` read the
-/// object storage instance, either by naming it or by covering all of them.
-fn policy_covers(policy: &Value, account: &str, cos_guid: &str) -> bool {
+/// object storage instance `cos_guid` in resource group `cos_group`: by
+/// naming it, by covering its resource group (as `scripts/setup-iam` does,
+/// that being the one kind those who use the group alone get to see), or by
+/// covering all of them.
+fn policy_covers(policy: &Value, account: &str, cos_guid: &str, cos_group: &str) -> bool {
     fn attributes(entry: &Value) -> HashMap<&str, &str> {
         entry["attributes"]
             .as_array()
@@ -229,13 +236,21 @@ fn policy_covers(policy: &Value, account: &str, cos_guid: &str) -> bool {
             && a.len() == 3
     });
     let to_storage = any("resources", &|a| {
-        let scoped = a
-            .keys()
-            .all(|k| ["accountId", "serviceName", "serviceInstance"].contains(k));
+        let scoped = a.keys().all(|k| {
+            [
+                "accountId",
+                "serviceName",
+                "serviceInstance",
+                "resourceGroupId",
+            ]
+            .contains(k)
+        });
         a.get("serviceName") == Some(&"cloud-object-storage")
             && scoped
             && a.get("serviceInstance")
                 .is_none_or(|guid| *guid == cos_guid)
+            && a.get("resourceGroupId")
+                .is_none_or(|group| *group == cos_group)
     });
     grants_read && from_images && to_storage
 }
@@ -303,57 +318,55 @@ mod tests {
         Value::Array(attrs)
     }
 
+    fn storage_in(group: &str) -> Value {
+        let mut attrs = storage(None);
+        attrs
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name": "resourceGroupId", "value": group}));
+        attrs
+    }
+
+    /// Whether `policy` covers the instance `guid-1` in the group `group-1`.
+    fn covers(policy: &Value) -> bool {
+        policy_covers(policy, "acct", "guid-1", "group-1")
+    }
+
     #[test]
     fn recognises_covering_policies() {
         // account-wide, as the console creates it
-        assert!(policy_covers(
-            &policy("Reader", images(), storage(None)),
-            "acct",
-            "guid-1"
-        ));
+        assert!(covers(&policy("Reader", images(), storage(None))));
         // scoped to this instance
-        assert!(policy_covers(
-            &policy("Writer", images(), storage(Some("guid-1"))),
-            "acct",
-            "guid-1"
-        ));
+        assert!(covers(&policy("Writer", images(), storage(Some("guid-1")))));
+        // scoped to the resource group it is in, as scripts/setup-iam does it
+        assert!(covers(&policy("Reader", images(), storage_in("group-1"))));
     }
 
     #[test]
     fn rejects_policies_that_do_not_cover() {
         // another instance
-        assert!(!policy_covers(
-            &policy("Reader", images(), storage(Some("guid-2"))),
-            "acct",
-            "guid-1"
-        ));
+        assert!(!covers(&policy(
+            "Reader",
+            images(),
+            storage(Some("guid-2"))
+        )));
+        // another resource group
+        assert!(!covers(&policy("Reader", images(), storage_in("group-2"))));
         // a role that cannot read objects
-        assert!(!policy_covers(
-            &policy("Viewer", images(), storage(None)),
-            "acct",
-            "guid-1"
-        ));
+        assert!(!covers(&policy("Viewer", images(), storage(None))));
         // another source service
         let flow_logs = json!([
             {"name": "accountId", "value": "acct"},
             {"name": "serviceName", "value": "is"},
             {"name": "resourceType", "value": "flow-log-collector"},
         ]);
-        assert!(!policy_covers(
-            &policy("Reader", flow_logs, storage(None)),
-            "acct",
-            "guid-1"
-        ));
+        assert!(!covers(&policy("Reader", flow_logs, storage(None))));
         // narrowed to a single bucket
         let mut bucket = storage(Some("guid-1"));
         bucket
             .as_array_mut()
             .unwrap()
             .push(json!({"name": "resource", "value": "other-bucket"}));
-        assert!(!policy_covers(
-            &policy("Reader", images(), bucket),
-            "acct",
-            "guid-1"
-        ));
+        assert!(!covers(&policy("Reader", images(), bucket)));
     }
 }

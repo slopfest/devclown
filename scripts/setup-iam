@@ -1,0 +1,238 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# scripts/setup-iam: the access devclown needs on IBM Cloud, and no more.
+#
+# Creates, or brings up to date, in the account the ibmcloud CLI is logged in to:
+#   - the resource group devclown, which devclown puts everything in
+#   - the custom roles Devclown (VPC) and DevclownStorage (Object Storage),
+#     holding just the actions the tool calls
+#   - the authorization for the VPC image service to read from the object
+#     storage in the resource group, which is how an image gets imported
+#   - the access group devclown, which has those roles within the resource
+#     group and nothing anywhere else
+#
+# For an account administrator. Idempotent: run it again whenever the lists
+# below change. The access group's policies are replaced by the ones here.
+# Needs the ibmcloud CLI (no plugins) and jq. See "Access" in the README.
+
+set -euo pipefail
+
+NAME=devclown
+
+# VPC Infrastructure Services. The API reference names the actions each call
+# checks: https://cloud.ibm.com/apidocs/vpc
+VPC_ROLE=Devclown
+VPC_ROLE_TITLE=$NAME
+VPC_SERVICE=is
+VPC_ACTIONS=(
+    # Not in the API reference: creating anything at all in a resource group
+    # takes this platform action on top of the service's own create.
+    resource-controller.instance.create
+
+    # Finding boxes (every command), and reading an instance profile.
+    is.instance.instance.list
+    is.instance.instance.read
+    # new and destroy; start and stop; naming the instance storage disks.
+    is.instance.instance.create
+    is.instance.instance.delete
+    is.instance.instance.operate
+    is.instance.instance.update
+
+    # The user's SSH key: found by fingerprint, registered, put on a box.
+    is.key.key.list
+    is.key.key.read
+    is.key.key.create
+    is.key.key.operate
+
+    # The shared VPC: found, and built in (subnets, security groups, boxes).
+    is.vpc.vpc.list
+    is.vpc.vpc.read
+    is.vpc.vpc.operate
+
+    # A subnet per zone, created the first time a box lands in the zone; it
+    # takes the VPC's default ACL and routing table. A box's network
+    # interface reserves its address in the subnet, which is an update.
+    is.subnet.subnet.list
+    is.subnet.subnet.read
+    is.subnet.subnet.create
+    is.subnet.subnet.operate
+    is.subnet.subnet.update
+    is.network-acl.network-acl.operate
+    is.vpc.routing-table.operate
+
+    # A security group per box. There is no list action: listing is a read.
+    is.security-group.security-group.read
+    is.security-group.security-group.create
+    is.security-group.security-group.operate
+    is.security-group.security-group.delete
+
+    # The Fedora image: found, imported, booted from; a failed import is
+    # deleted before another try.
+    is.image.image.list
+    is.image.image.read
+    is.image.image.create
+    is.image.image.operate
+    is.image.image.delete
+
+    # Boot and data volumes: created with the box, the data volume attached
+    # again to the next one, deleted by destroy.
+    is.volume.volume.list
+    is.volume.volume.read
+    is.volume.volume.create
+    is.volume.volume.operate
+    is.volume.volume.delete
+
+    # A box's network interface; destroy waits for it to be gone.
+    is.virtual-network-interface.virtual-network-interface.read
+    is.virtual-network-interface.virtual-network-interface.create
+    is.virtual-network-interface.virtual-network-interface.operate
+
+    # A box's public address: reserved, attached (again), released.
+    is.floating-ip.floating-ip.list
+    is.floating-ip.floating-ip.read
+    is.floating-ip.floating-ip.create
+    is.floating-ip.floating-ip.update
+    is.floating-ip.floating-ip.operate
+    is.floating-ip.floating-ip.delete
+)
+
+# Cloud Object Storage, where an image file waits to be imported.
+STORAGE_ROLE=DevclownStorage
+STORAGE_ROLE_TITLE="$NAME storage"
+STORAGE_SERVICE=cloud-object-storage
+STORAGE_ACTIONS=(
+    cloud-object-storage.bucket.head
+    cloud-object-storage.bucket.put_bucket
+    cloud-object-storage.object.head
+    cloud-object-storage.object.put
+)
+
+report() {
+    printf '%-15s %s (%s)\n' "$1" "$2" "$3" >&2
+}
+
+die() {
+    echo "$*" >&2
+    exit 1
+}
+
+# The actions of a role, given as the CLI prints it in JSON: plain names for
+# a custom role, objects for the ones that come with a service.
+actions_of() {
+    jq -r '.actions[] | if type == "object" then .action_id else . end' <<<"$1" |
+        sort
+}
+
+# Creates the custom role $1 ("$2" in the console, described by $3) on
+# service $4 with the actions that follow, or gives an existing one those
+# actions.
+ensure_role() {
+    local role=$1 display=$2 description=$3 service=$4
+    shift 4
+    local action wanted current flags=()
+    for action in "$@"; do
+        flags+=(-a "$action")
+    done
+    wanted=$(printf '%s\n' "$@" | sort)
+
+    if current=$(ibmcloud iam role "$role" --output json 2>/dev/null); then
+        if [ "$(actions_of "$current")" = "$wanted" ]; then
+            report role "$role" exists
+            return
+        fi
+        ibmcloud iam role-update "$role" "${flags[@]}" --quiet >/dev/null
+        report role "$role" "updated, $# actions"
+    else
+        ibmcloud iam role-create "$role" --display-name "$display" \
+            --description "$description" --service-name "$service" \
+            "${flags[@]}" --quiet >/dev/null
+        report role "$role" "created, $# actions"
+    fi
+
+    # An action the service does not know is not always refused out loud.
+    current=$(ibmcloud iam role "$role" --output json)
+    [ "$(actions_of "$current")" = "$wanted" ] ||
+        die "role $role did not end up with the actions asked for"
+}
+
+# Gives the access group the roles $1 on what the remaining arguments
+# select. A policy knows a custom role by the name the console shows.
+allow() {
+    local roles=$1
+    shift
+    ibmcloud iam access-group-policy-create "$NAME" --roles "$roles" "$@" \
+        --quiet >/dev/null
+}
+
+command -v jq >/dev/null || die "jq is needed"
+ibmcloud account show >/dev/null 2>&1 ||
+    die "not logged in to IBM Cloud; run \`ibmcloud login\` first"
+
+if group=$(ibmcloud resource group "$NAME" --id 2>/dev/null) && [ -n "$group" ]; then
+    report "resource group" "$NAME" exists
+else
+    ibmcloud resource group-create "$NAME" --quiet >/dev/null
+    group=$(ibmcloud resource group "$NAME" --id)
+    report "resource group" "$NAME" created
+fi
+
+ensure_role "$VPC_ROLE" "$VPC_ROLE_TITLE" \
+    "What devclown asks of VPC Infrastructure Services" \
+    "$VPC_SERVICE" "${VPC_ACTIONS[@]}"
+ensure_role "$STORAGE_ROLE" "$STORAGE_ROLE_TITLE" \
+    "What devclown asks of Cloud Object Storage" \
+    "$STORAGE_SERVICE" "${STORAGE_ACTIONS[@]}"
+
+# Scoped to the resource group, like all that the access group's members get
+# to see: an authorization for the whole account would be lost on them, and
+# devclown, finding none, would set out to create one, which they may not.
+authorized=$(ibmcloud iam authorization-policies --output json |
+    jq --arg group "$group" '
+        def attr($name): [.attributes[] | select(.name == $name) | .value] | first;
+        [.[] | select(
+            any(.subjects[]; attr("serviceName") == "is" and attr("resourceType") == "image")
+            and any(.resources[];
+                attr("serviceName") == "cloud-object-storage" and attr("resourceGroupId") == $group)
+            and any(.roles[]; .display_name | test("^(Reader|Writer|Manager)$")))]
+        | length')
+if [ "$authorized" -gt 0 ]; then
+    report authorization "image service -> object storage" exists
+else
+    ibmcloud iam authorization-policy-create is "$STORAGE_SERVICE" Reader \
+        --source-resource-type image --target-resource-group-id "$group" \
+        --quiet >/dev/null
+    report authorization "image service -> object storage" created
+fi
+
+if ibmcloud iam access-group "$NAME" --id >/dev/null 2>&1; then
+    report "access group" "$NAME" exists
+else
+    ibmcloud iam access-group-create "$NAME" --quiet >/dev/null \
+        --description "Users of devclown: its roles, in resource group $NAME only"
+    report "access group" "$NAME" created
+fi
+
+# Out with whatever the group could do before, so that it ends up with
+# exactly what follows.
+ibmcloud iam access-group-policies "$NAME" --output json |
+    jq -r '.[]?.id' |
+    while read -r policy; do
+        ibmcloud iam access-group-policy-delete "$NAME" "$policy" --force \
+            --quiet >/dev/null
+    done
+
+# The resource group itself: seeing it, and creating things in it.
+allow Viewer --resource-type resource-group --resource "$group"
+allow "$VPC_ROLE_TITLE" --service-name "$VPC_SERVICE" \
+    --resource-group-id "$group"
+# Viewer of the storage instance is what finds it, and what shows that the
+# image service is already authorized to read from it.
+allow "Viewer,$STORAGE_ROLE_TITLE" --service-name "$STORAGE_SERVICE" \
+    --resource-group-id "$group"
+report policies "$NAME" "set, 3"
+
+cat >&2 <<EOF
+
+Members of the access group $NAME can now use devclown. To add one:
+  ibmcloud iam access-group-user-add $NAME USER@EXAMPLE.COM
+EOF

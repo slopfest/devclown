@@ -35,4 +35,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: ShellCheck
-        run: shellcheck guest/devclown-firstboot guest/devclown-storage
+        run: shellcheck guest/devclown-firstboot guest/devclown-storage scripts/setup-iam

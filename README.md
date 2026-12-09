@@ -55,11 +55,39 @@ stored as it is, in a file only you can read. Both are fallbacks:
 The account owner can create API keys from https://cloud.ibm.com/iam/apikeys or
 via the CLI with `ibmcloud iam api-key-create`.
 
+## Access
+
+An API key can do whatever its owner can, and devclown needs far less than an
+account administrator has. `scripts/setup-iam` sets up just that much, for an
+administrator to hand out. It needs the `ibmcloud` CLI, logged in, and `jq`,
+and creates:
+
+- the resource group `devclown`, which devclown then puts everything in
+- two custom roles with only the actions devclown calls: `Devclown` for VPC
+  and `DevclownStorage` for object storage (the lists are in the script)
+- the IAM authorization that lets the image service read from the object
+  storage in that resource group
+- the access group `devclown`, which has those roles in that resource group
+  and nothing anywhere else
+
+On a new account, an administrator runs `scripts/setup-iam` and then
+`devclown new` once: the VPC and the object storage instance are created by
+whoever gets there first, and that takes more than the access group allows.
+After that its members can do everything else, a subnet for another zone and
+the import of a new Fedora release included. To add someone:
+
+```
+ibmcloud iam access-group-user-add devclown USER@EXAMPLE.COM
+```
+
+`scripts/setup-iam` can be run again at any time; it brings the roles up to
+date and replaces the access group's policies with its own.
+
 ## What gets created
 
 Everything lives in `us-south`, in the resource group named `devclown` if
-there is one, else the account's default group (one named `devclown` is created
-if the account has none).
+there is one (`scripts/setup-iam` creates it), else the account's default
+group (one named `devclown` is created if the account has none).
 
 Every name starts with `devclown`, and what belongs to one person has their
 user name next, so the account shows what came from where.
